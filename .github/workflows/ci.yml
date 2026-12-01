@@ -35,9 +35,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Rust
-        run: rustup toolchain install 1.99.1 --profile minimal
+        run: rustup toolchain install 1.100.1 --profile minimal
       - name: Install cargo-audit
-        run: cargo install cargo-audit --version 0.22.2 --locked
+        run: cargo install cargo-audit --version 0.23.0 --locked
       - name: Audit Rust dependencies
         run: cargo audit
 
@@ -51,7 +51,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Rust
-        run: rustup toolchain install 1.99.1 --profile minimal --component clippy --component rustfmt
+        run: rustup toolchain install 1.100.1 --profile minimal --component clippy --component rustfmt
 
       - name: Check native CLI
         run: |
@@ -111,7 +111,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '26.13.0'
+          node-version: '26.14.0'
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
 
@@ -152,7 +152,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Rust
-        run: rustup toolchain install 1.99.1 --profile minimal
+        run: rustup toolchain install 1.100.1 --profile minimal
       - name: Native tests
         run: cargo test --locked
       - name: Build release executable
