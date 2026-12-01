@@ -39,9 +39,6 @@ pub fn redirected(path: &Path) -> bool {
     let Ok(metadata) = path.symlink_metadata() else {
         return false;
     };
-    if metadata.file_type().is_symlink() {
-        return true;
-    }
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -49,7 +46,7 @@ pub fn redirected(path: &Path) -> bool {
             return true;
         }
     }
-    false
+    metadata.file_type().is_symlink()
 }
 pub fn local_path(root: &Path, parts: impl AsRef<Path>) -> Result<PathBuf> {
     let mut path = root.to_owned();
