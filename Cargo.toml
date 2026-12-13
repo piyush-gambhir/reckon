@@ -26,7 +26,7 @@ sha2 = "0.11"
 tempfile = "3"
 uuid = { version = "1", features = ["v4"] }
 url = "2"
-walkdir = "2"
+walkdir = "3"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"] }
