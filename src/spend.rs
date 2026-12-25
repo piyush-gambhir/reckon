@@ -1251,12 +1251,15 @@ fn codex(root: &Path, since: DateTime<Utc>, until: DateTime<Utc>) -> Result<Tota
     }
     Ok(totals)
 }
-pub fn budget(h: &Path, org: &str) -> Result<Value> {
-    let data = orgs::load(h, org, &orgs::providers()?)?;
-    if let Some(problem) = orgs::budget_problem(&data) {
+pub(crate) fn budget_from_data(data: &Value) -> Result<Value> {
+    if let Some(problem) = orgs::budget_problem(data) {
         bail!(problem);
     }
     Ok(data["agent_token_budget"].clone())
+}
+pub fn budget(h: &Path, org: &str) -> Result<Value> {
+    let data = orgs::load(h, org, &orgs::providers()?)?;
+    budget_from_data(&data)
 }
 pub fn set_budget(h: &Path, org: &str, tokens: u64, days: u64) -> Result<Value> {
     let registry = orgs::providers()?;
@@ -1271,10 +1274,7 @@ pub fn set_budget(h: &Path, org: &str, tokens: u64, days: u64) -> Result<Value> 
     orgs::save(h, &data, &registry)?;
     Ok(json!([{"org":org,"agent_token_budget":data["agent_token_budget"]}]))
 }
-pub fn report(h: &Path, org: &str, days: i64) -> Result<Value> {
-    let until = Utc::now();
-    let since = until - chrono::Duration::days(days);
-    let root = orgs::workspace(h, org)?;
+pub(crate) fn load_prices(h: &Path) -> Result<Value> {
     let path = local_path(h, "prices.json")?;
     let table = if path.try_exists()? {
         read_json(&path)?
@@ -1291,6 +1291,26 @@ pub fn report(h: &Path, org: &str, days: i64) -> Result<Value> {
         path.display(),
         FIELDS.join(", ")
     );
+    Ok(table)
+}
+pub(crate) fn report_with(
+    h: &Path,
+    org: &str,
+    days: i64,
+    data: Option<&Value>,
+    table: Option<&Value>,
+) -> Result<Value> {
+    let until = Utc::now();
+    let since = until - chrono::Duration::days(days);
+    let root = orgs::workspace(h, org)?;
+    let owned_table;
+    let table = match table {
+        Some(table) => table,
+        None => {
+            owned_table = load_prices(h)?;
+            &owned_table
+        }
+    };
     let (mut models, mut unpriced, mut tokens, mut cost) = (vec![], BTreeSet::new(), 0i64, 0.0f64);
     let mut priced = false;
     for (runtime, totals) in [
@@ -1338,9 +1358,45 @@ pub fn report(h: &Path, org: &str, days: i64) -> Result<Value> {
         (cost * 100.0).is_finite(),
         "agent usage cost estimate overflow; check prices.json"
     );
+    let saved_budget = match data {
+        Some(data) => budget_from_data(data),
+        None => budget(h, org),
+    }
+    .unwrap_or(Value::Null);
     Ok(
-        json!({"org":org,"days":days,"tokens":tokens,"models":models,"budget":budget(h,org).unwrap_or(Value::Null),"usd":if priced&&unpriced.is_empty(){Some((cost*100.0).round()/100.0)}else{None},"unpriced_models":unpriced}),
+        json!({"org":org,"days":days,"tokens":tokens,"models":models,"budget":saved_budget,"usd":if priced&&unpriced.is_empty(){Some((cost*100.0).round()/100.0)}else{None},"unpriced_models":unpriced}),
     )
+}
+pub fn report(h: &Path, org: &str, days: i64) -> Result<Value> {
+    report_with(h, org, days, None, None)
+}
+pub(crate) fn budget_warning(org: &str, limit: &Value, report: &Value) -> Option<String> {
+    let used = report["tokens"].as_u64().unwrap_or(0);
+    (used > limit["tokens"].as_u64().unwrap_or(0)).then(|| {
+        format!(
+            "{org} has used {used} agent tokens in {} days, over its budget of {}",
+            limit["days"], limit["tokens"]
+        )
+    })
+}
+pub(crate) fn over_from_data(
+    h: &Path,
+    org: &str,
+    data: &Value,
+    table: Option<&Value>,
+) -> Result<Option<String>> {
+    let limit = budget_from_data(data)?;
+    if !truth(&limit) {
+        return Ok(None);
+    }
+    let report = report_with(
+        h,
+        org,
+        limit["days"].as_i64().unwrap_or(30),
+        Some(data),
+        table,
+    )?;
+    Ok(budget_warning(org, &limit, &report))
 }
 pub fn over(h: &Path, org: &str) -> Result<Option<String>> {
     let limit = budget(h, org)?;
@@ -1348,11 +1404,5 @@ pub fn over(h: &Path, org: &str) -> Result<Option<String>> {
         return Ok(None);
     }
     let report = report(h, org, limit["days"].as_i64().unwrap_or(30))?;
-    let used = report["tokens"].as_u64().unwrap_or(0);
-    Ok((used > limit["tokens"].as_u64().unwrap_or(0)).then(|| {
-        format!(
-            "{org} has used {used} agent tokens in {} days, over its budget of {}",
-            limit["days"], limit["tokens"]
-        )
-    }))
+    Ok(budget_warning(org, &limit, &report))
 }
