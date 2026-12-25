@@ -6,7 +6,8 @@ export const revalidate = false;
 export function GET() {
   return socialCard({
     title: site.tagline,
-    description: site.description,
+    description:
+      'One company and one environment at a time. Anything it wants to change waits for you.',
     context: 'reckon open acme/prod',
   });
 }
