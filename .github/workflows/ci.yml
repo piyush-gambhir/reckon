@@ -56,8 +56,8 @@ jobs:
       - name: Cache compiled Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          # Temporary: save from this pull request to measure a warm run.
-          save-if: true
+          # Pull requests read main's cache and never write their own.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Check native CLI
         run: |
@@ -162,8 +162,8 @@ jobs:
       - name: Cache compiled Rust dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          # Temporary: save from this pull request to measure a warm run.
-          save-if: true
+          # Pull requests read main's cache and never write their own.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Native tests
         run: cargo test --locked
       - name: Build release executable
