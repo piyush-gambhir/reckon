@@ -213,11 +213,11 @@ jobs:
           persist-credentials: false
 
       - name: Set up Rust
-        if: needs.changes.outputs.rust != 'false' || needs.changes.outputs.python != 'false'
+        if: needs.changes.outputs.rust != 'false' || needs.changes.outputs.python != 'false' || needs.changes.outputs.pwsh != 'false'
         run: rustup toolchain install 1.99.1 --profile minimal --component clippy --component rustfmt
 
       - name: Cache compiled Rust dependencies
-        if: needs.changes.outputs.rust != 'false' || needs.changes.outputs.python != 'false'
+        if: needs.changes.outputs.rust != 'false' || needs.changes.outputs.python != 'false' || needs.changes.outputs.pwsh != 'false'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           # Pull requests read main's cache and never write their own.
@@ -273,6 +273,8 @@ jobs:
           DO_PWSH: ${{ needs.changes.outputs.pwsh }}
           DO_WEB: ${{ needs.changes.outputs.web }}
         run: |
+          # GitHub Actions invokes bash with -e; clear it so wait collects every track log.
+          set +e
           set -uo pipefail
           log_dir="$(mktemp -d)"
           trap 'rm -rf "$log_dir"' EXIT
@@ -291,15 +293,48 @@ jobs:
             pids+=("$!")
           }
 
-          rust_and_python() {
+          pwsh_checks() {
             set -euo pipefail
+            pwsh -NoProfile -NonInteractive -Command '
+              $errors = @()
+              Get-ChildItem scripts/*.ps1 | ForEach-Object {
+                [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors)
+              }
+              if ($errors.Count -gt 0) { $errors | Format-List; exit 1 }
+              $env:RECKON_HOME = Join-Path ([System.IO.Path]::GetTempPath()) ("reckon-ci-" + [guid]::NewGuid())
+              .\scripts\reckon.ps1 --help
+              if ($LASTEXITCODE -ne 0) { throw "help failed" }
+              .\scripts\reckon.ps1 status
+              if ($LASTEXITCODE -eq 0) { throw "status unexpectedly succeeded without an org" }
+              .\scripts\reckon.ps1 org add acme --envs "prod,uat"
+              if ($LASTEXITCODE -ne 0) { throw "org add failed" }
+              .\scripts\reckon.ps1 connect jenkins-uat --org acme --provider jenkins --for-env uat
+              if ($LASTEXITCODE -ne 0) { throw "connect failed" }
+              .\scripts\reckon.ps1 use acme/uat
+              .\scripts\reckon.ps1 preflight
+              if ($LASTEXITCODE -ne 0) { throw "preflight failed" }
+              if ($env:RECKON_ORG) { throw "reckon.ps1 left RECKON_ORG set in the calling shell" }
+            '
+          }
+
+          rust_py_and_pwsh() {
+            set +e
+            set -uo pipefail
             if [ "$DO_RUST" != "false" ]; then
-              cargo fmt --all -- --check
-              cargo clippy --locked --all-targets -- -D warnings
+              (
+                set -euo pipefail
+                cargo fmt --all -- --check
+                cargo clippy --locked --all-targets -- -D warnings
+              ) || return $?
             fi
-            cargo build --locked
+            cargo build --locked || return $?
+
+            local sub_pids=() sub_names=() sub_logs=()
             if [ "$DO_PYTHON" != "false" ]; then
-              python3 - <<'PY'
+              local py_log="$log_dir/py.log"
+              sub_names+=("4-worker Python tests")
+              sub_logs+=("$py_log")
+              python3 - <<'PY' >"$py_log" 2>&1 &
           import concurrent.futures, glob, os, subprocess, sys
 
           files = sorted(glob.glob("tests/test_*.py"), key=lambda p: (-os.path.getsize(p), p))
@@ -334,37 +369,33 @@ jobs:
           if failed:
               sys.exit(1)
           PY
+              sub_pids+=("$!")
             fi
+            if [ "$DO_PWSH" != "false" ]; then
+              local pw_log="$log_dir/pwsh.log"
+              sub_names+=("PowerShell parse + smoke test")
+              sub_logs+=("$pw_log")
+              pwsh_checks >"$pw_log" 2>&1 &
+              sub_pids+=("$!")
+            fi
+
+            local sub_failed=0
+            for j in "${!sub_pids[@]}"; do
+              local sub_rc=0
+              wait "${sub_pids[$j]}" || sub_rc=$?
+              echo "--- ${sub_names[$j]} (exit $sub_rc) ---"
+              cat "${sub_logs[$j]}"
+              if [ "$sub_rc" -ne 0 ]; then
+                sub_failed=1
+              fi
+            done
+            return "$sub_failed"
           }
 
           shell_syntax() {
             set -euo pipefail
             bash -n scripts/reckon
             find scripts tests -type f -name '*.sh' -print0 | xargs -0 -n 1 bash -n
-          }
-
-          pwsh_checks() {
-            set -euo pipefail
-            pwsh -NoProfile -NonInteractive -Command '
-              $errors = @()
-              Get-ChildItem scripts/*.ps1 | ForEach-Object {
-                [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors)
-              }
-              if ($errors.Count -gt 0) { $errors | Format-List; exit 1 }
-              $env:RECKON_HOME = Join-Path ([System.IO.Path]::GetTempPath()) ("reckon-ci-" + [guid]::NewGuid())
-              .\scripts\reckon.ps1 --help
-              if ($LASTEXITCODE -ne 0) { throw "help failed" }
-              .\scripts\reckon.ps1 status
-              if ($LASTEXITCODE -eq 0) { throw "status unexpectedly succeeded without an org" }
-              .\scripts\reckon.ps1 org add acme --envs "prod,uat"
-              if ($LASTEXITCODE -ne 0) { throw "org add failed" }
-              .\scripts\reckon.ps1 connect jenkins-uat --org acme --provider jenkins --for-env uat
-              if ($LASTEXITCODE -ne 0) { throw "connect failed" }
-              .\scripts\reckon.ps1 use acme/uat
-              .\scripts\reckon.ps1 preflight
-              if ($LASTEXITCODE -ne 0) { throw "preflight failed" }
-              if ($env:RECKON_ORG) { throw "reckon.ps1 left RECKON_ORG set in the calling shell" }
-            '
           }
 
           web_checks() {
@@ -378,8 +409,8 @@ jobs:
             pnpm test:search
           }
 
-          if [ "$DO_RUST" != "false" ] || [ "$DO_PYTHON" != "false" ]; then
-            start "Check native CLI + 4-worker Python tests" rust_and_python
+          if [ "$DO_RUST" != "false" ] || [ "$DO_PYTHON" != "false" ] || [ "$DO_PWSH" != "false" ]; then
+            start "Check native CLI + 4-worker Python + PowerShell" rust_py_and_pwsh
           fi
           if [ "$DO_INSTALL_CHECK" != "false" ]; then
             start "Test CLI installer (test-cli-install.sh)" bash tests/test-cli-install.sh
@@ -387,17 +418,14 @@ jobs:
           if [ "$DO_SHELL" != "false" ]; then
             start "Validate shell scripts" shell_syntax
           fi
-          if [ "$DO_PWSH" != "false" ]; then
-            start "Validate & smoke-test PowerShell" pwsh_checks
-          fi
           if [ "$DO_WEB" != "false" ]; then
             start "Web install, audit, types, build, search" web_checks
           fi
 
           failed=0
           for i in "${!pids[@]}"; do
-            wait "${pids[$i]}"
-            rc=$?
+            rc=0
+            wait "${pids[$i]}" || rc=$?
             echo "::group::${titles[$i]} (exit $rc)"
             cat "${logs[$i]}"
             echo "::endgroup::"
