@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { CommandLine } from '@/components/command-line';
 import { EnvironmentSwitch } from '@/components/environment-switch';
+import { Handoff } from '@/components/handoff';
 import { Output } from '@/components/output';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
@@ -11,6 +12,19 @@ import { licenseUrl, repositoryUrl, site, siteMetadataDescription } from '@/lib/
 import { getOtherSuiteProjects } from '@/lib/suite';
 
 const others = getOtherSuiteProjects(site.repo);
+
+const gets = [
+  {
+    title: 'It knows where it is',
+    body: 'The first command of every task says which company and environment this is, which tools are ready and what’s still open.',
+    command: 'reckon preflight',
+  },
+  {
+    title: 'One way to reach every tool',
+    body: 'Reckon adds the right login for that one command. The agent is never handed a password or key.',
+    command: 'reckon run jenkins -- build list checkout',
+  },
+];
 
 const kept = [
   {
@@ -24,7 +38,7 @@ const kept = [
     command: 'reckon report <session>',
   },
   {
-    title: 'Where you left off',
+    title: 'Earlier sessions',
     body: 'Work outlives the chat. Look through earlier sessions and pick one up again.',
     command: 'reckon history',
   },
@@ -145,34 +159,49 @@ export default function HomePage() {
       />
       <SiteHeader />
       <main className="flex-1">
-        <div className="wrap pb-12 pt-14 sm:pt-20">
-          <h1 className="max-w-[17ch] text-balance text-[2.75rem] font-semibold leading-[1.02] tracking-[-0.04em] sm:text-6xl lg:text-[4.75rem]">
-            {site.tagline}
-          </h1>
-          <div className="mt-7 flex flex-wrap items-end justify-between gap-x-16 gap-y-7">
-            <p className="max-w-[40rem] text-lg leading-relaxed text-soft">
+        <div className="wrap grid gap-x-16 gap-y-9 pb-12 pt-14 sm:pt-20 lg:grid-cols-[1.25fr_1fr]">
+          <div>
+            <h1 className="max-w-[14ch] text-balance text-[2.75rem] font-semibold leading-[1.02] tracking-[-0.04em] sm:text-6xl lg:text-[4.25rem]">
+              {site.tagline}
+            </h1>
+            <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-soft">
               {site.description}
             </p>
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-              <a
-                href="#setup"
-                className="rounded-lg bg-ink px-5 py-3 font-semibold text-page hover:opacity-85"
-              >
-                Set it up
-              </a>
-              <Link href="/docs" className="text-link font-medium">
-                Read the docs
-              </Link>
-            </div>
+          </div>
+          <div className="lg:self-end">
+            <Handoff />
+            <p className="mt-3 text-sm leading-relaxed text-soft">
+              Any agent can set it up. Reckon then opens Claude Code or Codex.
+            </p>
           </div>
         </div>
 
         <div className="wrap">
           <EnvironmentSwitch />
           <p className="mt-3 text-sm text-soft">
-            Real output from Reckon, with two made-up companies.
+            Real output from Reckon, with two made-up companies. Reading this as an agent?
+            Start with{' '}
+            <a href={`${siteUrl}/llms.txt`} className="text-link font-mono text-[0.9375em]">
+              llms.txt
+            </a>
+            .
           </p>
         </div>
+
+        <Section
+          title="Made for agents first"
+          intro={
+            <>
+              An agent works better when it knows where it stands and can’t reach the wrong
+              thing.{' '}
+              <Link href="/docs/agents" className="text-link">
+                How agents use it
+              </Link>
+            </>
+          }
+        >
+          <Facts items={gets} />
+        </Section>
 
         <Section
           title="It can ask. Only you can approve."
@@ -188,22 +217,10 @@ export default function HomePage() {
         </Section>
 
         <Section
-          title="The work is kept"
-          intro="Each company has its own folder for knowledge, sessions and notes, so nothing from one ends up in another."
+          title="It picks up where it left off"
+          intro="Work is saved, so the next session starts from what the last one learned. Each company has its own folder for knowledge, sessions and notes, so nothing from one ends up in another."
         >
-          <dl className="grid gap-x-16 md:grid-cols-2">
-            {kept.map(({ title, body, command }) => (
-              <div key={title} className="border-t border-line py-6">
-                <dt className="text-lg font-semibold">{title}</dt>
-                <dd className="mt-1 leading-relaxed text-soft">
-                  {body}
-                  <code className="mt-3 block font-mono text-[0.8125rem] text-ink">
-                    {command}
-                  </code>
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <Facts items={kept} />
         </Section>
 
         <Section
@@ -282,6 +299,22 @@ export default function HomePage() {
       </main>
       <SiteFooter />
     </>
+  );
+}
+
+function Facts({ items }: { items: { title: string; body: string; command: string }[] }) {
+  return (
+    <dl className="grid gap-x-16 md:grid-cols-2">
+      {items.map(({ title, body, command }) => (
+        <div key={title} className="border-t border-line py-6">
+          <dt className="text-lg font-semibold">{title}</dt>
+          <dd className="mt-1 leading-relaxed text-soft">
+            {body}
+            <code className="mt-3 block font-mono text-[0.8125rem] text-ink">{command}</code>
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
