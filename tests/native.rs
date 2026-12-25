@@ -917,6 +917,45 @@ fn activity_tail_matches_a_full_forward_scan() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn inbox_tail_matches_forward_scan() -> Result<()> {
+    let (dir, _, ctx) = fixture()?;
+    let path = orgs::workspace(dir.path(), &ctx.org)?.join("inbox.jsonl");
+    let old = (chrono::Utc::now() - chrono::Duration::days(30)).to_rfc3339();
+    let edge = (chrono::Utc::now() - chrono::Duration::hours(7 * 24 + 12)).to_rfc3339();
+    let late = (chrono::Utc::now() - chrono::Duration::hours(2)).to_rfc3339();
+    let mut content = String::new();
+    for i in 0..500usize {
+        let at = if i < 100 {
+            old.clone()
+        } else if i % 7 == 0 {
+            edge.clone()
+        } else if i % 11 == 0 {
+            late.clone()
+        } else {
+            now()
+        };
+        let env = if i % 2 == 0 { "staging" } else { "uat" };
+        content.push_str(&format!(
+            "{}\n",
+            json!({"at":at,"watch":"w","environment":env,"id":format!("i-{i}"),"title":"t"})
+        ));
+    }
+    write(&path, format!("{content}bad-line\n"))?;
+    let since = chrono::Utc::now() - chrono::Duration::days(7);
+    for env in [None, Some("staging"), Some("uat")] {
+        let mut expected = json_lines(&path)?
+            .filter(|v| {
+                instant(text(&v["at"])).is_ok_and(|t| t >= since)
+                    && env.is_none_or(|e| text(&v["environment"]) == e)
+            })
+            .collect::<Vec<_>>();
+        expected.reverse();
+        assert_eq!(watches::inbox(dir.path(), &ctx.org, 7, env)?, expected);
+    }
+    Ok(())
+}
+
 #[cfg(unix)]
 #[test]
 fn activity_append_refuses_hard_links_and_repairs_log_permissions() -> Result<()> {
