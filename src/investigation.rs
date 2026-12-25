@@ -70,22 +70,32 @@ pub fn matching(session: &Value, ctx: &Context) -> Result<()> {
     Ok(())
 }
 pub fn source(h: &Path, ctx: &Context, provider: &str, registry: &Registry) -> String {
+    source_values(h, ctx, provider, registry).0
+}
+/// The source problem, as `source`, and on success the connection's resolved
+/// settings, so a caller can prepare the read without resolving them again.
+fn source_values(
+    h: &Path,
+    ctx: &Context,
+    provider: &str,
+    registry: &Registry,
+) -> (String, Option<orgs::ResolvedSettings>) {
     if provider == "git" {
-        return String::new();
+        return (String::new(), None);
     }
-    let result = (|| -> Result<String> {
+    let result = (|| -> Result<(String, Option<orgs::ResolvedSettings>)> {
         let (name, conn) = orgs::resolve(ctx, provider)?;
         let spec = &registry[text(&conn["provider"])];
         let (_, values) = orgs::child_env(h, ctx, &name, &conn, spec, false, None)?;
         if which(text(&spec["binary"])).is_none() {
-            return Ok("no_cli".into());
+            return Ok(("no_cli".into(), None));
         }
         if !orgs::configured(h, &ctx.org, &name, spec, Some(&values))? {
-            return Ok("no_credentials".into());
+            return Ok(("no_credentials".into(), None));
         }
-        Ok(String::new())
+        Ok((String::new(), Some(values)))
     })();
-    result.unwrap_or_else(|e| e.to_string())
+    result.unwrap_or_else(|e| (e.to_string(), None))
 }
 pub fn spend(path: &Path, session: &Value, reads: usize) -> Result<()> {
     if let Some(budget) = session["budget"].as_u64() {
@@ -331,19 +341,36 @@ pub fn collect(
         .map(|t| operations::build(text(&t["operation"]), &t["params"], &t["window"], root))
         .collect::<Result<Vec<_>>>()?;
     let mut sources = std::collections::BTreeMap::new();
+    // Credentials are resolved once per provider, not twice per read: with
+    // 1Password or keychain references each resolution is a round trip.
+    // Every read's arguments are still checked.
     for c in &commands {
         if c.provider == "git" {
             continue;
         }
-        let problem = source(h, &ctx, &c.provider, registry);
-        if problem.is_empty() {
-            let (_, selected) = orgs::resolve(&ctx, &c.provider)?;
-            connectors::check(
-                &c.provider,
-                &registry[text(&selected["provider"])],
-                &c.argv[1..],
-            )?;
-            let p = connectors::prepare(h, &ctx, &c.provider, registry, false, None)?;
+        let values = if sources.contains_key(&c.provider) {
+            None
+        } else {
+            let (problem, values) = source_values(h, &ctx, &c.provider, registry);
+            if !problem.is_empty() {
+                sources.insert(c.provider.clone(), (None, problem));
+            }
+            values
+        };
+        if matches!(sources.get(&c.provider), Some((None, _))) {
+            continue;
+        }
+        let (_, selected) = orgs::resolve(&ctx, &c.provider)?;
+        connectors::check(
+            &c.provider,
+            &registry[text(&selected["provider"])],
+            &c.argv[1..],
+        )?;
+        if let std::collections::btree_map::Entry::Vacant(e) = sources.entry(c.provider.clone()) {
+            let p = connectors::prepare(h, &ctx, &c.provider, registry, false, values.as_ref())?;
+            e.insert((Some(p), String::new()));
+        }
+        if let (Some(p), _) = &sources[&c.provider] {
             (|| -> Result<()> {
                 if truth(&p.spec["resolver"]) {
                     connectors::resolved(&p.spec, &p.env, &c.argv[1..])?;
@@ -353,13 +380,13 @@ pub fn collect(
                 Ok(())
             })()
             .map_err(|e| anyhow!(orgs::redact(&e.to_string(), &p.values)))?;
-            sources.insert(c.provider.clone(), (Some(p), String::new()));
-        } else {
-            sources.insert(c.provider.clone(), (None, problem));
         }
     }
     let previous = evidence(&path)?;
     let mut planned = vec![];
+    // The source fingerprint hashes the provider's whole executable; once per provider.
+    let mut fingerprints: std::collections::BTreeMap<String, String> =
+        std::collections::BTreeMap::new();
     for (task, c) in tasks.iter().zip(&commands) {
         let (p, problem) = if c.provider == "git" {
             (None, String::new())
@@ -367,9 +394,15 @@ pub fn collect(
             let (p, problem) = &sources[&c.provider];
             (p.as_ref(), problem.clone())
         };
-        let source = p
-            .map(|p| connectors::source_fingerprint(h, &ctx, p))
-            .transpose()?;
+        let source = match p {
+            Some(p) => Some(match fingerprints.entry(c.provider.clone()) {
+                std::collections::btree_map::Entry::Occupied(e) => e.get().clone(),
+                std::collections::btree_map::Entry::Vacant(e) => e
+                    .insert(connectors::source_fingerprint(h, &ctx, p)?)
+                    .clone(),
+            }),
+            None => None,
+        };
         let fingerprint = hash_json(&json!([task, source]));
         let reused = (!refresh && (p.is_some() || c.provider == "git"))
             .then(|| {
