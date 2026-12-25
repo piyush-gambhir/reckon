@@ -798,12 +798,13 @@ pub fn resolved(spec: &Value, env: &Environment, args: &[String]) -> Result<Valu
     );
     Ok(answer)
 }
-pub fn quota(
+fn quota_inner(
     h: &Path,
     ctx: &Context,
     cname: &str,
     spec: &Value,
     args: &[String],
+    consume: bool,
 ) -> Result<Option<String>> {
     let rule = &spec["quota"];
     let words = tokens(args, spec);
@@ -820,7 +821,7 @@ pub fn quota(
         return Ok(None);
     }
     let folder = local_path(&orgs::org_path(h, &ctx.org)?, format!("runtime/{cname}"))?;
-    let _lock = lock(&folder)?;
+    let _lock = if consume { Some(lock(&folder)?) } else { None };
     let path = folder.join("quota.json");
     let date = chrono::Utc::now().date_naive();
     let today = date.format("%Y-%m-%d").to_string();
@@ -848,6 +849,9 @@ pub fn quota(
         "{cname} has used its {limit} {} for {today} (UTC); reuse saved evidence or a --cache result, or wait for 00:00 UTC",
         text(&rule["unit"])
     );
+    if !consume {
+        return Ok(None);
+    }
     write_json(&path, &json!({"day":today,"used":used+1,"per_day":limit}))?;
     let left = limit - used - 1;
     Ok((left <= 2).then(|| {
@@ -856,6 +860,24 @@ pub fn quota(
             text(&rule["unit"])
         )
     }))
+}
+pub fn quota(
+    h: &Path,
+    ctx: &Context,
+    cname: &str,
+    spec: &Value,
+    args: &[String],
+) -> Result<Option<String>> {
+    quota_inner(h, ctx, cname, spec, args, true)
+}
+fn has_raw_secret_ref(values: &Environment, spec: &Value) -> bool {
+    strings(&spec["required"]).iter().any(|group| {
+        group.split('/').any(|k| {
+            values
+                .get(k)
+                .is_some_and(|v| v.starts_with("op://") || v.starts_with("keychain:"))
+        })
+    })
 }
 pub struct RunOptions<'a> {
     pub timeout: f64,
@@ -1102,6 +1124,37 @@ pub fn verify(
             continue;
         }
         let mut row = json!({"connection":cname,"provider":conn["provider"]});
+        let spec = &registry[text(&conn["provider"])];
+        let verify_args = strings(&spec["verify"]);
+        let preflight = if !truth(&spec["verify"]) {
+            Some("no live check defined".into())
+        } else {
+            match orgs::secrets(h, &ctx.org, &cname, spec) {
+                Err(e) => Some(e.to_string()),
+                Ok(raw) => {
+                    if !has_raw_secret_ref(&raw, spec)
+                        && !orgs::configured(h, &ctx.org, &cname, spec, Some(&raw))?
+                    {
+                        Some("no credentials".into())
+                    } else if which(text(&spec["binary"])).is_none() {
+                        Some(format!(
+                            "{} is not installed or not on PATH (needed by {cname})",
+                            text(&spec["binary"])
+                        ))
+                    } else {
+                        quota_inner(h, ctx, &cname, spec, &verify_args, false)
+                            .err()
+                            .map(|e| e.to_string())
+                    }
+                }
+            }
+        };
+        if let Some(reason) = preflight {
+            row["status"] = json!("skipped");
+            row["detail"] = json!(reason);
+            rows.push(row);
+            continue;
+        }
         let p = match prepare(h, ctx, &cname, registry, false, None) {
             Ok(p) => p,
             Err(e) => {
@@ -1111,12 +1164,10 @@ pub fn verify(
                 continue;
             }
         };
-        let reason = if !truth(&p.spec["verify"]) {
-            Some("no live check defined".into())
-        } else if !orgs::configured(h, &ctx.org, &cname, &p.spec, Some(&p.values))? {
+        let reason = if !orgs::configured(h, &ctx.org, &cname, &p.spec, Some(&p.values))? {
             Some("no credentials".into())
         } else {
-            quota(h, ctx, &cname, &p.spec, &strings(&p.spec["verify"]))
+            quota(h, ctx, &cname, &p.spec, &verify_args)
                 .err()
                 .map(|e| e.to_string())
         };
@@ -1185,4 +1236,67 @@ pub fn template(h: &Path, org: &str, cname: &str, spec: &Value) -> Result<(PathB
     lines.extend(strings(&spec["optional"]).iter().map(|k| format!("# {k}=")));
     write(&path, format!("{}\n", lines.join("\n")))?;
     Ok((path, true))
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn verify_preflight_protects_quota_and_secret_refs() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let h = dir.path();
+        let mut registry = orgs::providers().expect("registry");
+        let mut clarity = registry["clarity"].clone();
+        clarity["binary"] = json!("/bin/true");
+        registry.insert("clarity".into(), clarity);
+        orgs::create(h, "acme", None, vec!["prod".into()], None, &registry).expect("add org");
+        let mut data = orgs::load(h, "acme", &registry).expect("load");
+        data["connections"]["clarity-main"] = json!({"provider": "clarity"});
+        orgs::save(h, &data, &registry).expect("save");
+        let secrets_file = orgs::secrets_path(h, "acme", "clarity-main").expect("secrets path");
+        write(
+            &secrets_file,
+            "CLARITY_API_TOKEN=keychain:your-missing-clarity-item\n",
+        )
+        .expect("write secrets");
+        let mut raw = Environment::new();
+        raw.insert(
+            "CLARITY_API_TOKEN".into(),
+            "op://vault/your-service/token".into(),
+        );
+        assert!(has_raw_secret_ref(&raw, &registry["clarity"]));
+
+        let today = chrono::Utc::now()
+            .date_naive()
+            .format("%Y-%m-%d")
+            .to_string();
+        let quota_path = orgs::org_path(h, "acme")
+            .expect("org path")
+            .join("runtime/clarity-main/quota.json");
+        write_json(
+            &quota_path,
+            &json!({"day": today, "used": 2, "per_day": 10}),
+        )
+        .expect("write quota");
+
+        let ctx = Context::from_data(data, "prod");
+        let rows = verify(h, &ctx, &registry, &[]).expect("verify");
+        assert_eq!(rows[0]["status"], "skipped");
+        assert_ne!(rows[0]["detail"], "no credentials");
+        let after = read_json(&quota_path).expect("read quota");
+        assert_eq!(after["used"], 2);
+
+        write_json(
+            &quota_path,
+            &json!({"day": today, "used": 10, "per_day": 10}),
+        )
+        .expect("exhaust quota");
+        let exhausted = verify(h, &ctx, &registry, &[]).expect("verify exhausted");
+        assert_eq!(exhausted[0]["status"], "skipped");
+        assert!(
+            text(&exhausted[0]["detail"]).contains("used its 10"),
+            "unexpected detail: {}",
+            exhausted[0]["detail"]
+        );
+        assert_eq!(read_json(&quota_path).expect("read quota")["used"], 10);
+    }
 }
