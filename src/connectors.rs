@@ -1246,7 +1246,11 @@ mod tests {
         let h = dir.path();
         let mut registry = orgs::providers().expect("registry");
         let mut clarity = registry["clarity"].clone();
-        clarity["binary"] = json!("/bin/true");
+        clarity["binary"] = json!(
+            std::env::current_exe()
+                .expect("current_exe")
+                .to_string_lossy()
+        );
         registry.insert("clarity".into(), clarity);
         orgs::create(h, "acme", None, vec!["prod".into()], None, &registry).expect("add org");
         let mut data = orgs::load(h, "acme", &registry).expect("load");
