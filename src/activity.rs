@@ -67,18 +67,19 @@ pub fn read(
         return Ok(vec![]);
     }
     let since = chrono::Utc::now() - chrono::Duration::days(days);
-    let mut rows = std::collections::VecDeque::new();
-    for v in json_lines(&path)? {
-        if !instant(text(&v["at"])).is_ok_and(|t| t >= since)
-            || env.is_some_and(|e| text(&v["environment"]) != e)
-            || event.is_some_and(|e| text(&v["event"]) != e)
-        {
-            continue;
-        }
-        rows.push_back(v);
-        if rows.len() > limit {
-            rows.pop_front();
-        }
-    }
-    Ok(rows.into_iter().rev().take(limit).collect())
+    // Rows are appended in time order, so reading from the end can stop once
+    // rows fall well before the window. The day of slack keeps rows that a
+    // concurrent writer or a small clock step put slightly out of order.
+    let cutoff = since - chrono::Duration::days(1);
+    // Newest first from the end of the log: the latest matching rows are the
+    // answer, so reading stops once `limit` of them are found.
+    Ok(json_lines_rev(&path)?
+        .take_while(|v| !instant(text(&v["at"])).is_ok_and(|t| t < cutoff))
+        .filter(|v| {
+            instant(text(&v["at"])).is_ok_and(|t| t >= since)
+                && env.is_none_or(|e| text(&v["environment"]) == e)
+                && event.is_none_or(|e| text(&v["event"]) == e)
+        })
+        .take(limit)
+        .collect())
 }
