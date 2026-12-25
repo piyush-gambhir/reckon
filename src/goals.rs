@@ -1,7 +1,7 @@
 use crate::store::*;
 use crate::*;
 pub fn valid_path(path: &str) -> bool {
-    regex::Regex::new(r"^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$").is_ok_and(|r| r.is_match(path))
+    constant_regex!(r"^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$").is_match(path)
 }
 pub fn load(root: &Path, env: &str) -> Result<Vec<Value>> {
     let mut goals = serde_json::Map::new();

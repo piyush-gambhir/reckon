@@ -1664,6 +1664,18 @@ fn redaction_markers_are_stable_across_secrets_and_repeated_passes() {
 }
 
 #[test]
+fn watch_output_cleaning_redacts_every_nested_string() {
+    let mut values = process::Environment::new();
+    values.insert("TOOL_API_TOKEN".into(), "tok-synthetic-1234".into());
+    values.insert("TOOL_URL".into(), "https://tool.invalid".into());
+    let data = json!({"items":[{"id":"a","note":"key tok-synthetic-1234 here","auth":"Bearer abc.def","link":"https://u:p@host.invalid/x","home":"https://tool.invalid","n":3,"ok":true,"nested":[["tok-synthetic-1234"]]}]});
+    assert_eq!(
+        watches::clean(&data, &values),
+        json!({"items":[{"id":"a","note":"key [REDACTED] here","auth":"Bearer [REDACTED]","link":"https://[REDACTED]@host.invalid/x","home":"https://tool.invalid","n":3,"ok":true,"nested":[["[REDACTED]"]]}]})
+    );
+}
+
+#[test]
 fn redaction_expansion_cannot_make_saved_evidence_unreadable() -> Result<()> {
     let (dir, _, ctx) = fixture()?;
     let root = orgs::workspace(dir.path(), "acme")?;

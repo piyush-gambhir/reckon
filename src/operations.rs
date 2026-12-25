@@ -346,7 +346,7 @@ pub fn build(operation: &str, p: &Value, bounds: &Value, root: &Path) -> Result<
         }
         "github.runs" | "github.run.get" => {
             ensure!(
-                regex::Regex::new(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")?.is_match(text(&p["repo"])),
+                constant_regex!(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$").is_match(text(&p["repo"])),
                 "GitHub repo must be owner/name; host comes from the selected profile"
             );
             let fields =
@@ -380,7 +380,7 @@ pub fn build(operation: &str, p: &Value, bounds: &Value, root: &Path) -> Result<
         }
         "git.show" => {
             ensure!(
-                regex::Regex::new(r"^[0-9a-fA-F]{7,40}$")?.is_match(text(&p["revision"])),
+                constant_regex!(r"^[0-9a-fA-F]{7,40}$").is_match(text(&p["revision"])),
                 "git.show requires an explicit commit SHA established from deployment evidence"
             );
             let mut repo = orgs::expand_home(text(&p["path"]));

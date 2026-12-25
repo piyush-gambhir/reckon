@@ -207,11 +207,12 @@ pub fn printable(content: &str) -> String {
         .collect()
 }
 fn targeting(key: &str) -> bool {
-    let target=regex::Regex::new("(?i)HOST|URL|SERVER|SITE|DOMAIN|ENDPOINT|ORG|PROJECT|ACCOUNT|REGION|PROFILE|TENANT|WORKSPACE|EMAIL|USER").expect("constant regex");
-    let secret = regex::Regex::new(
-        "(?i)TOKEN|PASSWORD|SECRET|PASS$|_PWD$|API_KEY|APIKEY|COOKIE|CREDENTIALS|PRIVATE_KEY|_URI$",
-    )
-    .expect("constant regex");
+    let target = constant_regex!(
+        "(?i)HOST|URL|SERVER|SITE|DOMAIN|ENDPOINT|ORG|PROJECT|ACCOUNT|REGION|PROFILE|TENANT|WORKSPACE|EMAIL|USER"
+    );
+    let secret = constant_regex!(
+        "(?i)TOKEN|PASSWORD|SECRET|PASS$|_PWD$|API_KEY|APIKEY|COOKIE|CREDENTIALS|PRIVATE_KEY|_URI$"
+    );
     target.is_match(key) && !secret.is_match(key)
 }
 pub fn target(conn: &Value, values: &process::Environment) -> String {
@@ -441,8 +442,7 @@ fn link(operation: &str, out: &str, params: &Value) -> Option<String> {
     match operation {
         "gsc.sitemap.submit" => Some(console(text(&params["site"]))),
         "jira.issue.create" => browse(&serde_json::from_str::<Value>(out).ok()?),
-        _ => regex::Regex::new(r"https://\S+")
-            .ok()?
+        _ => constant_regex!(r"https://\S+")
             .find(out)
             .map(|m| m.as_str().into()),
     }
