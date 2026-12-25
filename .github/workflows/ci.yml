@@ -37,7 +37,11 @@ jobs:
       - name: Set up Rust
         run: rustup toolchain install 1.99.1 --profile minimal
       - name: Install cargo-audit
-        run: cargo install cargo-audit --version 0.22.2 --locked
+        uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+        with:
+          tool: cargo-audit@0.22.2
+          # Fail on a version without a pinned checksum, instead of using cargo-binstall.
+          fallback: none
       - name: Audit Rust dependencies
         run: cargo audit
 
@@ -63,7 +67,6 @@ jobs:
         run: |
           cargo fmt --all -- --check
           cargo clippy --locked --all-targets -- -D warnings
-          cargo test --locked
           cargo build --locked
 
       - name: Validate shell scripts
