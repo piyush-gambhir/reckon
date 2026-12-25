@@ -10,9 +10,141 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  changes:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.filter.outputs.rust }}
+      python: ${{ steps.filter.outputs.python }}
+      install_check: ${{ steps.filter.outputs.install_check }}
+      shell: ${{ steps.filter.outputs.shell }}
+      pwsh: ${{ steps.filter.outputs.pwsh }}
+      web: ${{ steps.filter.outputs.web }}
+      release_build: ${{ steps.filter.outputs.release_build }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Classify changed paths
+        id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+
+          keys = ("rust", "python", "install_check", "shell", "pwsh", "web", "release_build")
+
+          def emit(flags):
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+                  for k in keys:
+                      fh.write(f"{k}={'true' if flags[k] else 'false'}\n")
+              summary = " ".join(f"{k}={flags[k]}" for k in keys)
+              print(f"changes: {summary}")
+
+          def all_true():
+              return {k: True for k in keys}
+
+          if os.environ.get("EVENT_NAME") != "pull_request":
+              emit(all_true())
+              raise SystemExit(0)
+
+          base = os.environ.get("BASE_SHA", "").strip()
+          if not base:
+              emit(all_true())
+              raise SystemExit(0)
+
+          res = subprocess.run(
+              ["git", "diff", "--no-renames", "--name-only", "-z", f"{base}...HEAD"],
+              capture_output=True,
+          )
+          if res.returncode != 0:
+              emit(all_true())
+              raise SystemExit(0)
+
+          files = [p.decode("utf-8", "surrogateescape") for p in res.stdout.split(b"\0") if p]
+          if not files:
+              emit(all_true())
+              raise SystemExit(0)
+
+          flags = {k: False for k in keys}
+          # Keep in sync with Cargo.toml include and include_str!/include_dir! in src/ and tests/native.rs.
+          rust_exact = {
+              "Cargo.toml",
+              "Cargo.lock",
+              "rust-toolchain.toml",
+              "tests/native.rs",
+              "scripts/providers.json",
+              "scripts/cli-releases.csv",
+              "WORKSPACE.md",
+              "examples/services.json",
+          }
+          release_build_exact = {
+              "Cargo.toml",
+              "Cargo.lock",
+              "rust-toolchain.toml",
+              ".github/workflows/release.yml",
+          }
+          inert_exact = {
+              "AGENTS.md",
+              "CLAUDE.md",
+              "CLI-ISSUES.md",
+              "EDITIONS.md",
+              "SECURITY.md",
+              "README.md",
+              "LICENSE",
+              "skills-lock.json",
+          }
+
+          for p in files:
+              if p in release_build_exact:
+                  flags["release_build"] = True
+
+              matched = False
+              if p in rust_exact or p.startswith("src/") or p.startswith("tests/fixtures/") or p.startswith("skills/reckon/"):
+                  flags["rust"] = True
+                  # Python control-surface tests execute target/debug/reckon and inspect skills/reckon.
+                  flags["python"] = True
+                  matched = True
+              if p == "scripts/cli-releases.csv" or p.startswith("scripts/lib/") or p == "tests/test-cli-install.sh" or p == "web/content/docs/installation.mdx":
+                  # Keep in sync with tests/test-cli-install.sh.
+                  flags["install_check"] = True
+                  matched = True
+              if p == "scripts/reckon" or (p.startswith("scripts/") and p.endswith(".sh")) or (p.startswith("tests/") and p.endswith(".sh")):
+                  flags["shell"] = True
+                  if p == "scripts/reckon":
+                      flags["python"] = True
+                  matched = True
+              if p.startswith("scripts/") and p.endswith(".ps1"):
+                  flags["pwsh"] = True
+                  matched = True
+              if p.startswith("tests/") and p not in ("tests/native.rs", "tests/test-cli-install.sh") and not p.startswith("tests/fixtures/"):
+                  flags["python"] = True
+                  matched = True
+              if p.startswith("web/"):
+                  flags["web"] = True
+                  matched = True
+              if p.startswith("scripts/") and p.endswith(".py"):
+                  flags["python"] = True
+                  matched = True
+              if matched:
+                  continue
+              if p in inert_exact or p.startswith("docs/") or p.startswith(".agents/"):
+                  continue
+              # Fail open on workflows, shared configs, or unrecognized paths.
+              for k in ("rust", "python", "install_check", "shell", "pwsh", "web"):
+                  flags[k] = True
+
+          emit(flags)
+          PY
+
   minimum-rust:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
@@ -27,147 +159,291 @@ jobs:
           cargo +1.89.0 check --locked --all-targets
 
   rust-security:
+    needs: changes
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
+      - name: Skip unchanged Rust security audit
+        if: needs.changes.outputs.rust == 'false'
+        run: echo "No Rust changes detected; skipping rust-security job."
       - name: Checkout
+        if: needs.changes.outputs.rust != 'false'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Rust
+        if: needs.changes.outputs.rust != 'false'
         run: rustup toolchain install 1.99.1 --profile minimal
       - name: Install cargo-audit
+        if: needs.changes.outputs.rust != 'false'
         uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-audit@0.22.2
           # Fail on a version without a pinned checksum, instead of using cargo-binstall.
           fallback: none
       - name: Audit Rust dependencies
+        if: needs.changes.outputs.rust != 'false'
         run: cargo audit
 
   validate:
+    needs: changes
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
+      - name: Skip unchanged validation checks
+        if: >-
+          needs.changes.outputs.rust == 'false' &&
+          needs.changes.outputs.python == 'false' &&
+          needs.changes.outputs.install_check == 'false' &&
+          needs.changes.outputs.shell == 'false' &&
+          needs.changes.outputs.pwsh == 'false' &&
+          needs.changes.outputs.web == 'false'
+        run: echo "No code, script, test, or web changes detected; skipping validate job."
+
       - name: Checkout
+        if: >-
+          needs.changes.outputs.rust != 'false' ||
+          needs.changes.outputs.python != 'false' ||
+          needs.changes.outputs.install_check != 'false' ||
+          needs.changes.outputs.shell != 'false' ||
+          needs.changes.outputs.pwsh != 'false' ||
+          needs.changes.outputs.web != 'false'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Rust
+        if: needs.changes.outputs.rust != 'false' || needs.changes.outputs.python != 'false'
         run: rustup toolchain install 1.99.1 --profile minimal --component clippy --component rustfmt
 
       - name: Cache compiled Rust dependencies
+        if: needs.changes.outputs.rust != 'false' || needs.changes.outputs.python != 'false'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           # Pull requests read main's cache and never write their own.
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      - name: Check native CLI
-        run: |
-          cargo fmt --all -- --check
-          cargo clippy --locked --all-targets -- -D warnings
-          cargo build --locked
-
-      - name: Validate shell scripts
-        run: |
-          bash -n scripts/reckon
-          find scripts tests -type f -name '*.sh' -print0 | xargs -0 -n 1 bash -n
-
       - name: Lint shell scripts
+        if: needs.changes.outputs.shell != 'false'
         run: |
           sudo apt-get update
           sudo apt-get install --yes shellcheck
           shellcheck --severity=error scripts/reckon
           find scripts tests -type f -name '*.sh' -print0 | xargs -0 shellcheck --severity=error
 
-      - name: Test reckon control surface
-        run: |
-          bash tests/test-cli-install.sh
-          python3 -B -m unittest discover -s tests -p 'test_*.py' -v
-
-      - name: Validate PowerShell scripts
-        shell: pwsh
-        run: |
-          $errors = @()
-          Get-ChildItem scripts/*.ps1 | ForEach-Object {
-            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors)
-          }
-          if ($errors.Count -gt 0) { $errors | Format-List; exit 1 }
-
-      - name: Smoke-test PowerShell control surface
-        shell: pwsh
-        run: |
-          $env:RECKON_HOME = Join-Path ([System.IO.Path]::GetTempPath()) ('reckon-ci-' + [guid]::NewGuid())
-          .\scripts\reckon.ps1 --help
-          if ($LASTEXITCODE -ne 0) { throw 'help failed' }
-          .\scripts\reckon.ps1 status
-          if ($LASTEXITCODE -eq 0) { throw 'status unexpectedly succeeded without an org' }
-          .\scripts\reckon.ps1 org add acme --envs 'prod,uat'
-          if ($LASTEXITCODE -ne 0) { throw 'org add failed' }
-          .\scripts\reckon.ps1 connect jenkins-uat --org acme --provider jenkins --for-env uat
-          if ($LASTEXITCODE -ne 0) { throw 'connect failed' }
-          .\scripts\reckon.ps1 use acme/uat
-          .\scripts\reckon.ps1 preflight
-          if ($LASTEXITCODE -ne 0) { throw 'preflight failed' }
-          if ($env:RECKON_ORG) { throw 'reckon.ps1 left RECKON_ORG set in the calling shell' }
-
       - name: Set up pnpm
+        if: needs.changes.outputs.web != 'false'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
 
       - name: Set up Node.js
+        if: needs.changes.outputs.web != 'false'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.15.1'
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
 
-      - name: Install web dependencies
-        working-directory: web
-        run: pnpm install --frozen-lockfile
+      - name: Restore Next.js build cache
+        id: next-cache
+        if: needs.changes.outputs.web != 'false'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: web/.next/cache
+          key: next-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/pnpm-lock.yaml', 'web/next.config.*', 'web/source.config.*') }}-${{ hashFiles('web/app/**', 'web/components/**', 'web/content/**', 'web/lib/**') }}
+          restore-keys: |
+            next-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/pnpm-lock.yaml', 'web/next.config.*', 'web/source.config.*') }}-
+            next-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Audit production dependencies
-        working-directory: web
-        run: pnpm audit --prod --audit-level=high
+      - name: Run validation tracks in parallel
+        if: >-
+          needs.changes.outputs.rust != 'false' ||
+          needs.changes.outputs.python != 'false' ||
+          needs.changes.outputs.install_check != 'false' ||
+          needs.changes.outputs.shell != 'false' ||
+          needs.changes.outputs.pwsh != 'false' ||
+          needs.changes.outputs.web != 'false'
+        shell: bash
+        env:
+          DO_RUST: ${{ needs.changes.outputs.rust }}
+          DO_PYTHON: ${{ needs.changes.outputs.python }}
+          DO_INSTALL_CHECK: ${{ needs.changes.outputs.install_check }}
+          DO_SHELL: ${{ needs.changes.outputs.shell }}
+          DO_PWSH: ${{ needs.changes.outputs.pwsh }}
+          DO_WEB: ${{ needs.changes.outputs.web }}
+        run: |
+          set -uo pipefail
+          log_dir="$(mktemp -d)"
+          trap 'rm -rf "$log_dir"' EXIT
 
-      - name: Check peer dependencies
-        working-directory: web
-        run: pnpm peers check
+          titles=()
+          pids=()
+          logs=()
 
-      - name: Check web types
-        working-directory: web
-        run: pnpm types:check
+          start() {
+            local title="$1"
+            shift
+            local log="$log_dir/${#pids[@]}.log"
+            titles+=("$title")
+            logs+=("$log")
+            "$@" >"$log" 2>&1 &
+            pids+=("$!")
+          }
 
-      - name: Build web site
-        working-directory: web
-        run: pnpm build:cloudflare
+          rust_and_python() {
+            set -euo pipefail
+            if [ "$DO_RUST" != "false" ]; then
+              cargo fmt --all -- --check
+              cargo clippy --locked --all-targets -- -D warnings
+            fi
+            cargo build --locked
+            if [ "$DO_PYTHON" != "false" ]; then
+              python3 - <<'PY'
+          import concurrent.futures, glob, os, subprocess, sys
 
-      - name: Verify exported search index
-        working-directory: web
-        run: pnpm test:search
+          files = sorted(glob.glob("tests/test_*.py"), key=lambda p: (-os.path.getsize(p), p))
+          workers = 4
+          loads = [0] * workers
+          shards = [[] for _ in range(workers)]
+          for f in files:
+              i = min(range(workers), key=lambda k: loads[k])
+              shards[i].append(os.path.basename(f))
+              loads[i] += os.path.getsize(f)
+
+          def run_shard(idx_shard):
+              idx, shard = idx_shard
+              if not shard:
+                  return idx, shard, 0, ""
+              proc = subprocess.run(
+                  ["python3", "-B", "-m", "unittest", "-v", *shard],
+                  cwd="tests",
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  text=True,
+              )
+              return idx, shard, proc.returncode, proc.stdout
+
+          failed = False
+          with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
+              for idx, shard, rc, out in ex.map(run_shard, enumerate(shards)):
+                  print(f"=== python shard {idx} ({len(shard)} files, rc={rc}) ===")
+                  print(out, end="" if out.endswith("\n") else "\n")
+                  if rc != 0:
+                      failed = True
+          if failed:
+              sys.exit(1)
+          PY
+            fi
+          }
+
+          shell_syntax() {
+            set -euo pipefail
+            bash -n scripts/reckon
+            find scripts tests -type f -name '*.sh' -print0 | xargs -0 -n 1 bash -n
+          }
+
+          pwsh_checks() {
+            set -euo pipefail
+            pwsh -NoProfile -NonInteractive -Command '
+              $errors = @()
+              Get-ChildItem scripts/*.ps1 | ForEach-Object {
+                [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors)
+              }
+              if ($errors.Count -gt 0) { $errors | Format-List; exit 1 }
+              $env:RECKON_HOME = Join-Path ([System.IO.Path]::GetTempPath()) ("reckon-ci-" + [guid]::NewGuid())
+              .\scripts\reckon.ps1 --help
+              if ($LASTEXITCODE -ne 0) { throw "help failed" }
+              .\scripts\reckon.ps1 status
+              if ($LASTEXITCODE -eq 0) { throw "status unexpectedly succeeded without an org" }
+              .\scripts\reckon.ps1 org add acme --envs "prod,uat"
+              if ($LASTEXITCODE -ne 0) { throw "org add failed" }
+              .\scripts\reckon.ps1 connect jenkins-uat --org acme --provider jenkins --for-env uat
+              if ($LASTEXITCODE -ne 0) { throw "connect failed" }
+              .\scripts\reckon.ps1 use acme/uat
+              .\scripts\reckon.ps1 preflight
+              if ($LASTEXITCODE -ne 0) { throw "preflight failed" }
+              if ($env:RECKON_ORG) { throw "reckon.ps1 left RECKON_ORG set in the calling shell" }
+            '
+          }
+
+          web_checks() {
+            set -euo pipefail
+            cd web
+            pnpm install --frozen-lockfile
+            pnpm audit --prod --audit-level=high
+            pnpm peers check
+            pnpm types:check
+            pnpm build:cloudflare
+            pnpm test:search
+          }
+
+          if [ "$DO_RUST" != "false" ] || [ "$DO_PYTHON" != "false" ]; then
+            start "Check native CLI + 4-worker Python tests" rust_and_python
+          fi
+          if [ "$DO_INSTALL_CHECK" != "false" ]; then
+            start "Test CLI installer (test-cli-install.sh)" bash tests/test-cli-install.sh
+          fi
+          if [ "$DO_SHELL" != "false" ]; then
+            start "Validate shell scripts" shell_syntax
+          fi
+          if [ "$DO_PWSH" != "false" ]; then
+            start "Validate & smoke-test PowerShell" pwsh_checks
+          fi
+          if [ "$DO_WEB" != "false" ]; then
+            start "Web install, audit, types, build, search" web_checks
+          fi
+
+          failed=0
+          for i in "${!pids[@]}"; do
+            wait "${pids[$i]}"
+            rc=$?
+            echo "::group::${titles[$i]} (exit $rc)"
+            cat "${logs[$i]}"
+            echo "::endgroup::"
+            if [ "$rc" -ne 0 ]; then
+              echo "::error::${titles[$i]} failed with exit code $rc"
+              failed=1
+            fi
+          done
+          exit "$failed"
+
+      - name: Save Next.js build cache
+        if: needs.changes.outputs.web != 'false' && github.ref == 'refs/heads/main' && steps.next-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: web/.next/cache
+          key: ${{ steps.next-cache.outputs.cache-primary-key }}
 
   native:
+    needs: changes
     strategy:
-      fail-fast: false
+      fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
+      - name: Skip unchanged Rust checks
+        if: needs.changes.outputs.rust == 'false'
+        run: echo "No Rust changes detected; skipping native job."
       - name: Checkout
+        if: needs.changes.outputs.rust != 'false'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Rust
+        if: needs.changes.outputs.rust != 'false'
         run: rustup toolchain install 1.99.1 --profile minimal
       - name: Cache compiled Rust dependencies
+        if: needs.changes.outputs.rust != 'false'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           # Pull requests read main's cache and never write their own.
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Native tests
+        if: needs.changes.outputs.rust != 'false'
         run: cargo test --locked
       - name: Build release executable
+        if: needs.changes.outputs.rust != 'false' && needs.changes.outputs.release_build == 'true'
         run: cargo build --locked --release
