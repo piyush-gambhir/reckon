@@ -1,0 +1,56 @@
+{
+  "contexts": [
+    {
+      "org": "acme",
+      "env": "prod",
+      "read": {
+        "command": "reckon run jenkins -- build list checkout --limit 3",
+        "output": "NUMBER  STATUS   TIMESTAMP            DURATION\n#214    SUCCESS  2026-12-18 09:21:33  5m 41s\n#213    SUCCESS  2026-12-17 16:38:07  5m 37s\n#212    FAILURE  2026-12-17 14:15:46  3m 26s"
+      },
+      "refused": {
+        "command": "reckon run jenkins-uat -- build list checkout",
+        "output": "reckon: connection jenkins-uat belongs to uat; this context is acme/prod"
+      }
+    },
+    {
+      "org": "acme",
+      "env": "uat",
+      "read": {
+        "command": "reckon run jenkins -- build list checkout --limit 3",
+        "output": "NUMBER  STATUS   TIMESTAMP            DURATION\n#388    FAILURE  2026-12-18 09:40:02  2m 8s\n#387    SUCCESS  2026-12-18 08:55:41  5m 33s\n#386    SUCCESS  2026-12-18 07:12:19  5m 29s"
+      },
+      "refused": {
+        "command": "reckon run jenkins-prod -- build list checkout",
+        "output": "reckon: connection jenkins-prod belongs to prod; this context is acme/uat"
+      }
+    },
+    {
+      "org": "globex",
+      "env": "prod",
+      "read": {
+        "command": "reckon run jenkins -- build list storefront --limit 3",
+        "output": "NUMBER  STATUS    TIMESTAMP            DURATION\n#57     SUCCESS   2026-12-16 11:09:22  1m 34s\n#56     SUCCESS   2026-12-11 10:01:48  1m 33s\n#55     UNSTABLE  2026-12-09 15:30:05  1m 41s"
+      },
+      "refused": {
+        "command": "reckon run cubeapm -- traces search --status error",
+        "output": "reckon: globex has no connection named or providing 'cubeapm' for prod (reckon status lists connections; reckon connect adds one)"
+      }
+    }
+  ],
+  "delete": {
+    "command": "reckon run jenkins -- job delete storefront",
+    "output": "reckon: jenkins resolver has effect remote_write; reckon run only reads"
+  },
+  "prepare": {
+    "command": "reckon act prepare jira.issue.create --params '{\"project\":\"SHOP\",\"type\":\"Bug\",\"summary\":\"Cart total is off by one cent\"}'",
+    "output": "Action a-20261225T172710Z-779a0b4e (prepared)\n  jira.issue.create on jira in globex/prod  [LIVE: production or org-wide account]\n  project: SHOP\n  summary: Cart total is off by one cent\n  type: Bug"
+  },
+  "selfApply": {
+    "command": "reckon act apply a-20261225T172710Z-779a0b4e",
+    "output": "reckon: reckon act apply is for the operator's own terminal"
+  },
+  "apply": {
+    "command": "reckon act apply a-20261225T172710Z-779a0b4e",
+    "output": "Action a-20261225T172710Z-779a0b4e (prepared)\n  jira.issue.create on jira in globex/prod  [LIVE: production or org-wide account]\n  project: SHOP\n  summary: Cart total is off by one cent\n  type: Bug\nType globex to apply, anything else to cancel: globex"
+  }
+}

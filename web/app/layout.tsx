@@ -1,12 +1,9 @@
 import type { Metadata } from 'next';
-import '@fontsource-variable/inter';
+import '@fontsource-variable/instrument-sans';
 import '@fontsource-variable/jetbrains-mono';
-import '@fontsource/instrument-serif';
 import type { CSSProperties } from 'react';
-import { BootSequence } from '@/components/boot-sequence';
 import { Provider } from '@/components/provider';
 import { homeSocialImage } from '@/lib/metadata';
-import { LenisProvider } from '@/lib/motion/LenisProvider';
 import {
   site,
   siteMetadataDescription,
@@ -30,6 +27,7 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [{ url: '/reckon/favicon.svg', type: 'image/svg+xml' }],
+    apple: [{ url: '/reckon/apple-icon.png', sizes: '180x180' }],
   },
   openGraph: {
     type: 'website',
@@ -49,29 +47,16 @@ export const metadata: Metadata = {
 };
 
 export default function Layout({ children }: LayoutProps<'/'>) {
-  const rootStyle = {
-    ...(site.accent ? { '--site-accent': site.accent } : {}),
-  } as CSSProperties;
+  const rootStyle = { '--site-accent': site.accent } as CSSProperties;
 
   return (
     <html
       lang="en"
-      data-accent={site.accentName}
       style={rootStyle}
       suppressHydrationWarning
     >
-      <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){var root=document.documentElement;root.classList.add('js');try{var reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;var played=sessionStorage.getItem('reckon:boot-sequence-complete')==='true';root.dataset.boot=reduced||played?'done':'pending';}catch(error){root.dataset.boot='pending';}})();`,
-          }}
-        />
-      </head>
       <body className="flex flex-col min-h-screen">
-        <Provider>
-          <BootSequence />
-          <LenisProvider>{children}</LenisProvider>
-        </Provider>
+        <Provider>{children}</Provider>
       </body>
     </html>
   );
