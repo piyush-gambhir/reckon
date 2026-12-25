@@ -345,6 +345,9 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let h = dir.path();
         let mut registry = orgs::providers().expect("registry");
+        #[cfg(windows)]
+        let fake = dir.path().join("fake-cli.cmd");
+        #[cfg(not(windows))]
         let fake = dir.path().join("fake-cli.sh");
         let items_file = dir.path().join("items.json");
         write(
@@ -352,6 +355,13 @@ mod tests {
             r#"[{"id":"1","title":"one"},{"id":"2","title":"two"},{"id":"3","title":"three"}]"#,
         )
         .expect("items file");
+        #[cfg(windows)]
+        write(
+            &fake,
+            format!("@echo off\r\ntype \"{}\"\r\n", items_file.display()),
+        )
+        .expect("fake script");
+        #[cfg(not(windows))]
         write(
             &fake,
             format!("#!/bin/sh\ncat '{}'\n", items_file.display()),
