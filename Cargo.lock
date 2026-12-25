@@ -1226,7 +1226,7 @@ dependencies = [
  "cc",
  "libc",
  "same-file",
- "windows-sys",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
