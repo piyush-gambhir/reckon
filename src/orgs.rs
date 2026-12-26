@@ -1018,36 +1018,67 @@ pub fn redact(content: &str, values: &impl Redactable) -> String {
 /// The secret list for one set of values, built once and applied to many strings.
 pub struct Redactor {
     secrets: Vec<String>,
+    pattern: Option<regex::Regex>,
 }
 impl Redactor {
     pub fn new(values: &impl Redactable) -> Self {
-        Self {
-            secrets: redaction_secrets(values),
-        }
+        let secrets = redaction_secrets(values);
+        // If no secret itself contains "[REDACTED]" and secrets are normal size,
+        // match the marker and every secret in one leftmost-first pass so
+        // existing markers stay intact and repeated passes over large outputs
+        // stay linear without spending time compiling huge automata.
+        let total_bytes: usize = secrets.iter().map(String::len).sum();
+        let pattern = if !secrets.is_empty()
+            && secrets.len() <= 128
+            && total_bytes <= 4096
+            && secrets
+                .iter()
+                .all(|s| s.len() <= 512 && !s.contains("[REDACTED]"))
+        {
+            let mut expr = String::from(r"\[REDACTED\]");
+            for secret in &secrets {
+                expr.push('|');
+                expr.push_str(&regex::escape(secret));
+            }
+            regex::Regex::new(&expr).ok()
+        } else {
+            None
+        };
+        Self { secrets, pattern }
     }
     pub fn apply(&self, content: &str) -> String {
-        let mut out = content.to_owned();
-        for secret in &self.secrets {
-            // Absent secrets leave the text unchanged; skip the copy.
-            if !out.contains(secret.as_str()) {
-                continue;
+        let mut out = if let Some(pattern) = &self.pattern {
+            pattern.replace_all(content, "[REDACTED]")
+        } else {
+            let mut text = std::borrow::Cow::Borrowed(content);
+            for secret in &self.secrets {
+                // Absent secrets leave the text unchanged; skip the copy.
+                if !text.contains(secret.as_str()) {
+                    continue;
+                }
+                if secret.contains("[REDACTED]") {
+                    text = std::borrow::Cow::Owned(text.replace(secret.as_str(), "[REDACTED]"));
+                    continue;
+                }
+                // Do not match a secret inside a marker from an earlier pass.
+                text = std::borrow::Cow::Owned(
+                    text.split("[REDACTED]")
+                        .map(|part| part.replace(secret.as_str(), "[REDACTED]"))
+                        .collect::<Vec<_>>()
+                        .join("[REDACTED]"),
+                );
             }
-            if secret.contains("[REDACTED]") {
-                out = out.replace(secret.as_str(), "[REDACTED]");
-                continue;
-            }
-            // Do not match a secret inside a marker from an earlier pass.
-            out = out
-                .split("[REDACTED]")
-                .map(|part| part.replace(secret.as_str(), "[REDACTED]"))
-                .collect::<Vec<_>>()
-                .join("[REDACTED]");
-        }
+            text
+        };
         let uri = constant_regex!(r"(://)[^\s/@:]*:[^\s/@]+@");
-        out = uri.replace_all(&out, "${1}[REDACTED]@").into_owned();
-        constant_regex!(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+")
-            .replace_all(&out, "${1}[REDACTED]")
-            .into_owned()
+        if let std::borrow::Cow::Owned(replaced) = uri.replace_all(&out, "${1}[REDACTED]@") {
+            out = std::borrow::Cow::Owned(replaced);
+        }
+        let bearer = constant_regex!(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+");
+        if let std::borrow::Cow::Owned(replaced) = bearer.replace_all(&out, "${1}[REDACTED]") {
+            return replaced;
+        }
+        out.into_owned()
     }
 }
 // Find a possibly cut-off secret at the byte boundary, including partial UTF-8.

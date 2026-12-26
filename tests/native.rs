@@ -1661,6 +1661,19 @@ fn redaction_markers_are_stable_across_secrets_and_repeated_passes() {
         orgs::redact("before[REDACTED]after", &marker_secret),
         "[REDACTED]"
     );
+    // Overlapping secrets and existing markers must match longest/leftmost-first
+    // without touching text inside an earlier "[REDACTED]" marker.
+    let many = process::Environment::from([
+        ("A_TOKEN".into(), "secret-alpha-1111".into()),
+        ("B_TOKEN".into(), "secret-beta-2222".into()),
+        ("C_TOKEN".into(), "secret-alpha-1111-long".into()),
+        ("D_TOKEN".into(), "REDACT".into()),
+    ]);
+    let mixed = "x [REDACTED] secret-alpha-1111-long secret-beta-2222 REDACT secret-alpha-1111 y";
+    assert_eq!(
+        orgs::redact(mixed, &many),
+        "x [REDACTED] [REDACTED] [REDACTED] [REDACTED] [REDACTED] y"
+    );
 }
 
 #[test]
