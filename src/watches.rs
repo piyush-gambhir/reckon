@@ -312,13 +312,17 @@ pub fn inbox(h: &Path, org: &str, days: i64, env: Option<&str>) -> Result<Vec<Va
         return Ok(vec![]);
     }
     let since = chrono::Utc::now() - chrono::Duration::days(days);
-    Ok(json_lines(&path)?
-        .filter(|v| {
-            instant(text(&v["at"])).is_ok_and(|t| t >= since)
-                && env.is_none_or(|e| text(&v["environment"]) == e)
+    // Rows are appended in time order, so scanning backwards can stop once rows
+    // fall more than a day before the window.
+    let cutoff = since - chrono::Duration::days(1);
+    Ok(json_lines_rev(&path)?
+        .map_while(|v| match instant(text(&v["at"])) {
+            Ok(t) if t < cutoff => None,
+            Ok(t) => Some((t >= since, v)),
+            Err(_) => Some((false, v)),
         })
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
+        .filter_map(|(keep, v)| {
+            (keep && env.is_none_or(|e| text(&v["environment"]) == e)).then_some(v)
+        })
         .collect())
 }
