@@ -233,6 +233,7 @@ fn poll(h: &Path, ctx: &Context, name: &str, watch: &Value, registry: &Registry)
     } else {
         strings(&state["seen"])
     };
+    let mut seen: std::collections::HashSet<String> = order.iter().cloned().collect();
     let mut fresh = vec![];
     for item in found {
         let id = pick(item, text(&watch["key"]));
@@ -240,7 +241,7 @@ fn poll(h: &Path, ctx: &Context, name: &str, watch: &Value, registry: &Registry)
             continue;
         }
         let id = scalar(id);
-        if order.contains(&id) {
+        if !seen.insert(id.clone()) {
             continue;
         }
         order.push(id.clone());
