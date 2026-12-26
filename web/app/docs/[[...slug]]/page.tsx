@@ -106,22 +106,21 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
       <DocsPage
         toc={page.data.toc}
         full={page.data.full}
-        className="reckon-docs-page"
         tableOfContent={{ container: lenisPrevent }}
         tableOfContentPopover={{ content: lenisPrevent }}
       >
-        <DocsTitle className="reckon-docs-title">{page.data.title}</DocsTitle>
-        <DocsDescription className="reckon-docs-description mb-0">
+        <DocsTitle>{page.data.title}</DocsTitle>
+        <DocsDescription className="mb-0">
           {page.data.description}
         </DocsDescription>
-        <div className="reckon-docs-actions flex flex-row gap-2 items-center pb-6">
+        <div className="flex flex-row gap-2 items-center pb-6">
           <MarkdownCopyButton markdownUrl={markdownUrl} />
           <ViewOptionsPopover
             markdownUrl={markdownUrl}
             githubUrl={`https://github.com/${gitConfig.user}/${gitConfig.repo}/blob/${gitConfig.branch}/${sourcePath(page.path)}`}
           />
         </div>
-        <DocsBody className="reckon-docs-body">
+        <DocsBody>
           <MDX
             components={getMDXComponents({
               // this allows you to link to other pages with relative file paths
