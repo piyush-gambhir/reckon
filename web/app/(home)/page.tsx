@@ -1,8 +1,10 @@
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import { AgentStage } from '@/components/agent-stage';
 import { CommandLine } from '@/components/command-line';
-import { EnvironmentSwitch } from '@/components/environment-switch';
+import { Gate } from '@/components/gate';
 import { Handoff } from '@/components/handoff';
+import { Mark } from '@/components/mark';
 import { Output } from '@/components/output';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
@@ -157,35 +159,41 @@ export default function HomePage() {
           __html: JSON.stringify(structuredData).replace(/</g, '\\u003c'),
         }}
       />
-      <SiteHeader />
       <main className="flex-1">
-        <div className="wrap grid gap-x-16 gap-y-9 pb-12 pt-14 sm:pt-20 lg:grid-cols-[1.25fr_1fr]">
-          <div>
-            <h1 className="max-w-[14ch] text-balance text-[2.75rem] font-semibold leading-[1.02] tracking-[-0.04em] sm:text-6xl lg:text-[4.25rem]">
-              {site.tagline}
-            </h1>
-            <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-soft">
-              {site.description}
-            </p>
+        <div className="hero">
+          <SiteHeader />
+          <div className="wrap grid gap-x-16 gap-y-9 pb-12 pt-12 sm:pt-16 lg:grid-cols-[1.35fr_1fr] lg:pb-14">
+            <div>
+              <h1 className="max-w-[14ch] text-[3.25rem] font-semibold leading-[0.98] tracking-[-0.045em] sm:text-7xl lg:text-[5.25rem]">
+                {site.tagline.split(' ').map((word, index) => (
+                  <span key={word}>
+                    <span className="rise">
+                      <span style={{ animationDelay: `${index * 60}ms` }}>{word}</span>
+                    </span>{' '}
+                  </span>
+                ))}
+              </h1>
+              <p className="mt-6 max-w-[34rem] text-xl leading-relaxed">{site.description}</p>
+            </div>
+            <div className="lg:self-end">
+              <Handoff />
+              <p className="mt-3 text-sm leading-relaxed">
+                Any agent can set it up. Reckon then opens Claude Code or Codex.
+              </p>
+            </div>
           </div>
-          <div className="lg:self-end">
-            <Handoff />
-            <p className="mt-3 text-sm leading-relaxed text-soft">
-              Any agent can set it up. Reckon then opens Claude Code or Codex.
-            </p>
-          </div>
-        </div>
 
-        <div className="wrap">
-          <EnvironmentSwitch />
-          <p className="mt-3 text-sm text-soft">
-            Real output from Reckon, with two made-up companies. Reading this as an agent?
-            Start with{' '}
-            <a href={`${siteUrl}/llms.txt`} className="text-link font-mono text-[0.9375em]">
-              llms.txt
-            </a>
-            .
-          </p>
+          <div className="wrap pb-14 sm:pb-20">
+            <AgentStage />
+            <p className="mt-4 text-sm leading-relaxed">
+              Real output from Reckon, with two made-up companies. Reading this as an agent?
+              Start with{' '}
+              <a href={`${siteUrl}/llms.txt`} className="font-mono underline underline-offset-4">
+                llms.txt
+              </a>
+              .
+            </p>
+          </div>
         </div>
 
         <Section
@@ -203,18 +211,25 @@ export default function HomePage() {
           <Facts items={gets} />
         </Section>
 
-        <Section
-          title="It can ask. Only you can approve."
-          intro="Agents read freely and change nothing. When something needs to change, the agent prepares it and you say yes in your own terminal."
-        >
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Terminal
-              title="The agent’s terminal"
-              runs={[demo.delete, demo.prepare, demo.selfApply]}
-            />
-            <Terminal title="Your terminal" runs={[demo.apply]} note />
+        <section className="mt-24 bg-[#17191c] py-20 text-white sm:mt-32 sm:py-28">
+          <div className="wrap">
+            <h2 className="max-w-[18ch] text-balance text-4xl font-semibold leading-[1.05] tracking-[-0.035em] sm:text-6xl">
+              It can ask. Only you can approve.
+            </h2>
+            <p className="mb-10 mt-5 max-w-[40rem] text-lg leading-relaxed text-[#b9bec5]">
+              Agents read freely and change nothing. When something needs to change, the agent
+              prepares it and you say yes in your own terminal.
+            </p>
+            <Gate />
+            <div className="mt-16 grid gap-4 lg:grid-cols-2">
+              <Terminal
+                title="The agent’s terminal"
+                runs={[demo.delete, demo.prepare, demo.selfApply]}
+              />
+              <Terminal title="Your terminal" runs={[demo.apply]} note />
+            </div>
           </div>
-        </Section>
+        </section>
 
         <Section
           title="It picks up where it left off"
@@ -283,14 +298,19 @@ export default function HomePage() {
           title="The command lines behind it"
           intro="Reckon runs on its own, but these were made to go with it. Each one works without Reckon too."
         >
-          <ul className="grid gap-x-16 sm:grid-cols-2 lg:grid-cols-3">
-            {others.map(({ name, href, about }) => (
-              <li key={name} className="border-t border-line">
-                <a href={href} className="group block py-4">
-                  <span className="font-semibold group-hover:underline group-hover:underline-offset-4">
-                    {name}
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {others.map(({ name, href, about, accent }) => (
+              <li key={name}>
+                <a
+                  href={href}
+                  style={{ '--sister': accent, '--site-accent': accent } as CSSProperties}
+                  className="sister flex h-full items-center gap-4 rounded-xl p-4"
+                >
+                  <Mark className="size-10 shrink-0" />
+                  <span>
+                    <span className="block font-semibold">{name}</span>
+                    <span className="block text-[0.9375rem] leading-snug">{about}</span>
                   </span>
-                  <span className="mt-0.5 block text-[0.9375rem] text-soft">{about}</span>
                 </a>
               </li>
             ))}
@@ -330,7 +350,7 @@ function Terminal({
   return (
     <figure className="flex min-w-0 flex-col">
       <figcaption className="mb-2.5 font-semibold">{title}</figcaption>
-      <div className="terminal flex-1 rounded-xl px-4 py-5 sm:px-6">
+      <div className="terminal flex-1 rounded-xl bg-[#26292e] px-4 py-5 sm:px-6">
         {runs.map(({ command, output }, index) => (
           <pre
             key={command}
