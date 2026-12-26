@@ -132,14 +132,16 @@ pub fn brief(
         .collect::<Vec<_>>();
     let refused=events.iter().filter(|e|text(&e["event"])=="refused").take(20).map(|e|json!({"at":e["at"],"environment":e["environment"],"actor":e["actor"],"target":e["target"],"command":strings(&e["command"]).join(" "),"detail":e["detail"].as_str().unwrap_or("")})).collect::<Vec<_>>();
     let mut targets = vec![];
-    let mut new = vec![];
     for env in &envs {
         for mut row in goals::report(&root, &ctx.org, env, registry) {
             row["environment"] = json!(env);
             targets.push(row);
         }
-        new.extend(watches::inbox(h, &ctx.org, days, Some(env))?);
     }
+    let mut new = watches::inbox(h, &ctx.org, days, None)?
+        .into_iter()
+        .filter(|r| envs.iter().any(|env| text(&r["environment"]) == env))
+        .collect::<Vec<_>>();
     new.sort_by_key(|r| std::cmp::Reverse(text(&r["at"]).to_owned()));
     new.truncate(30);
     for layer in std::iter::once("_shared".to_owned()).chain(envs.clone()) {
@@ -357,4 +359,48 @@ pub fn render_all(result: &Value) -> String {
         lines.push(String::new());
     }
     lines.join("\n")
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn brief_filters_inbox_to_requested_envs_and_sorts_desc() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let h = dir.path();
+        let registry = orgs::providers().expect("registry");
+        orgs::create(
+            h,
+            "acme",
+            None,
+            vec!["staging".into(), "uat".into(), "prod".into()],
+            None,
+            &registry,
+        )
+        .expect("add org");
+        let data = orgs::load(h, "acme", &registry).expect("load");
+        let inbox_path = orgs::workspace(h, "acme").expect("ws").join("inbox.jsonl");
+        let ts = now();
+        append_json(
+            &inbox_path,
+            &json!({"at": ts, "watch": "w1", "environment": "staging", "title": "first"}),
+        )
+        .expect("append 1");
+        append_json(
+            &inbox_path,
+            &json!({"at": ts, "watch": "w2", "environment": "prod", "title": "skip"}),
+        )
+        .expect("append 2");
+        append_json(
+            &inbox_path,
+            &json!({"at": ts, "watch": "w3", "environment": "uat", "title": "second"}),
+        )
+        .expect("append 3");
+        let ctx = Context::from_data(data, "staging");
+        let out = brief(h, &ctx, &registry, 7, &["staging".into(), "uat".into()]).expect("brief");
+        let titles = array(&out["inbox"])
+            .iter()
+            .map(|r| text(&r["title"]).to_owned())
+            .collect::<Vec<_>>();
+        assert_eq!(titles, vec!["second", "first"]);
+    }
 }
