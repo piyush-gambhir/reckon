@@ -293,6 +293,27 @@ pub fn json_lines_rev(path: &Path) -> Result<impl Iterator<Item = Value>> {
     })
     .filter_map(|line| serde_json::from_slice(&line).ok()))
 }
+/// Rows recorded at or after `since`, newest first. Rows are appended in time
+/// order, so reading stops after a long run of older ones. A few older rows are
+/// not enough: a clock that was briefly wrong must not hide the rows before it.
+pub fn json_lines_since(
+    path: &Path,
+    since: chrono::DateTime<chrono::Utc>,
+) -> Result<impl Iterator<Item = Value>> {
+    let mut older = 0;
+    Ok(json_lines_rev(path)?
+        .map_while(move |row| {
+            let at = instant(text(&row["at"]));
+            let recent = at.as_ref().is_ok_and(|at| *at >= since);
+            if recent {
+                older = 0;
+            } else if at.is_ok() {
+                older += 1;
+            }
+            (older < 1000).then_some((recent, row))
+        })
+        .filter_map(|(recent, row)| recent.then_some(row)))
+}
 pub fn pick<'a>(data: &'a Value, path: &str) -> &'a Value {
     let mut item = data;
     for part in path.split('.').filter(|p| !p.is_empty()) {

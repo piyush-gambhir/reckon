@@ -67,17 +67,9 @@ pub fn read(
         return Ok(vec![]);
     }
     let since = chrono::Utc::now() - chrono::Duration::days(days);
-    // Rows are appended in time order, so reading from the end can stop once
-    // rows fall well before the window. The day of slack keeps rows that a
-    // concurrent writer or a small clock step put slightly out of order.
-    let cutoff = since - chrono::Duration::days(1);
-    // Newest first from the end of the log: the latest matching rows are the
-    // answer, so reading stops once `limit` of them are found.
-    Ok(json_lines_rev(&path)?
-        .take_while(|v| !instant(text(&v["at"])).is_ok_and(|t| t < cutoff))
+    Ok(json_lines_since(&path, since)?
         .filter(|v| {
-            instant(text(&v["at"])).is_ok_and(|t| t >= since)
-                && env.is_none_or(|e| text(&v["environment"]) == e)
+            env.is_none_or(|e| text(&v["environment"]) == e)
                 && event.is_none_or(|e| text(&v["event"]) == e)
         })
         .take(limit)

@@ -1130,19 +1130,22 @@ pub fn verify(
             match orgs::secrets(h, &ctx.org, &cname, spec) {
                 Err(e) => Some(e.to_string()),
                 Ok(raw) => {
-                    if !has_raw_secret_ref(&raw, spec)
-                        && !orgs::configured(h, &ctx.org, &cname, spec, Some(&raw))?
-                    {
-                        Some("no credentials".into())
-                    } else if which(text(&spec["binary"])).is_none() {
-                        Some(format!(
+                    let ready = if has_raw_secret_ref(&raw, spec) {
+                        Ok(true)
+                    } else {
+                        orgs::configured(h, &ctx.org, &cname, spec, Some(&raw))
+                    };
+                    match ready {
+                        // One unreadable connection must not stop the others' checks.
+                        Err(e) => Some(e.to_string()),
+                        Ok(false) => Some("no credentials".into()),
+                        Ok(true) if which(text(&spec["binary"])).is_none() => Some(format!(
                             "{} is not installed or not on PATH (needed by {cname})",
                             text(&spec["binary"])
-                        ))
-                    } else {
-                        quota_inner(h, ctx, &cname, spec, &verify_args, false)
+                        )),
+                        Ok(true) => quota_inner(h, ctx, &cname, spec, &verify_args, false)
                             .err()
-                            .map(|e| e.to_string())
+                            .map(|e| e.to_string()),
                     }
                 }
             }

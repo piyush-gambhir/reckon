@@ -839,7 +839,7 @@ fn activity_tail_matches_a_full_forward_scan() -> Result<()> {
     let (dir, _, ctx) = fixture()?;
     let path = orgs::org_path(dir.path(), "acme")?.join("activity.jsonl");
     let old = (chrono::Utc::now() - chrono::Duration::days(30)).to_rfc3339();
-    // Just outside a 7-day window but within the one-day slack: skipped, not a stop.
+    // Just outside the 7-day window.
     let edge = (chrono::Utc::now() - chrono::Duration::hours(7 * 24 + 12)).to_rfc3339();
     // Slightly out of order, as concurrent writers can leave it.
     let late = (chrono::Utc::now() - chrono::Duration::hours(2)).to_rfc3339();
@@ -898,7 +898,7 @@ fn activity_tail_matches_a_full_forward_scan() -> Result<()> {
     }
     write(&path, "")?;
     assert!(activity::read(dir.path(), &ctx.org, 7, None, None, 10)?.is_empty());
-    // Reading stops at the first row more than a day before the window.
+    // A row written while the clock was wrong does not hide the rows before it.
     let row = |at: &str, n: u32| {
         format!(
             "{}\n",
@@ -912,7 +912,7 @@ fn activity_tail_matches_a_full_forward_scan() -> Result<()> {
     let rows = activity::read(dir.path(), &ctx.org, 7, None, None, 10)?;
     assert_eq!(
         rows.iter().map(|r| r["n"].clone()).collect::<Vec<_>>(),
-        vec![json!(3)]
+        vec![json!(3), json!(1)]
     );
     Ok(())
 }
@@ -1783,6 +1783,44 @@ fn redaction_markers_are_stable_across_secrets_and_repeated_passes() {
         orgs::redact("before[REDACTED]after", &marker_secret),
         "[REDACTED]"
     );
+}
+
+#[test]
+fn overlapping_secrets_never_leave_the_longer_one_exposed() {
+    // The short secret ends where the long one starts, so matching from the left
+    // would consume the long one's first byte and print the rest of it.
+    let values = process::Environment::from([
+        ("A_PASSWORD".into(), "pass=s".into()),
+        ("B_TOKEN".into(), "sk-synthetic-0123456789".into()),
+    ]);
+    let out = orgs::redact("url?pass=sk-synthetic-0123456789&x=1", &values);
+    assert!(!out.contains("k-synthetic"), "{out}");
+    assert!(!out.contains("0123456789"), "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn verify_skips_a_connection_with_a_redirected_config_folder() -> Result<()> {
+    let (dir, registry, _) = fixture()?;
+    let mut data = orgs::load(dir.path(), "acme", &registry)?;
+    data["connections"]["a-broken"] = json!({"provider":"grafana"});
+    data["connections"]["b-other"] = json!({"provider":"grafana"});
+    orgs::save(dir.path(), &data, &registry)?;
+    let config = orgs::org_path(dir.path(), "acme")?.join("config");
+    private_dir(&config)?;
+    std::os::unix::fs::symlink(dir.path(), config.join("a-broken"))?;
+    let ctx = Context::from_data(data, "staging");
+    let rows = connectors::verify(
+        dir.path(),
+        &ctx,
+        &registry,
+        &["a-broken".into(), "b-other".into()],
+    )?;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["status"], "skipped");
+    assert!(text(&rows[0]["detail"]).contains("symlinks"), "{rows:?}");
+    assert_eq!(rows[1]["detail"], "no credentials");
+    Ok(())
 }
 
 #[test]
