@@ -834,6 +834,89 @@ fn growing_activity_logs_do_not_hit_the_state_file_size_limit() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn activity_tail_matches_a_full_forward_scan() -> Result<()> {
+    let (dir, _, ctx) = fixture()?;
+    let path = orgs::org_path(dir.path(), "acme")?.join("activity.jsonl");
+    let old = (chrono::Utc::now() - chrono::Duration::days(30)).to_rfc3339();
+    // Just outside a 7-day window but within the one-day slack: skipped, not a stop.
+    let edge = (chrono::Utc::now() - chrono::Duration::hours(7 * 24 + 12)).to_rfc3339();
+    // Slightly out of order, as concurrent writers can leave it.
+    let late = (chrono::Utc::now() - chrono::Duration::hours(2)).to_rfc3339();
+    let mut content = String::new();
+    // Rows of varying length cross the 64 KiB read chunks at many offsets.
+    for i in 0..4000usize {
+        let at = if i < 500 {
+            old.clone()
+        } else if i % 7 == 0 {
+            edge.clone()
+        } else if i % 11 == 0 {
+            late.clone()
+        } else {
+            now()
+        };
+        let env = if i % 3 == 0 { "prod" } else { "staging" };
+        let event = if i % 5 == 0 { "refused" } else { "run" };
+        content.push_str(&format!(
+            "{}\n",
+            json!({"at":at,"org":"acme","environment":env,"event":event,"n":i,"pad":"x".repeat(i % 131)})
+        ));
+        if i == 2000 {
+            content.push_str("not json\n\n\r\n");
+        }
+        if i == 3000 {
+            // One valid row spanning several read chunks.
+            content.push_str(&format!(
+                "{}\n",
+                json!({"at":now(),"org":"acme","environment":"prod","event":"refused","n":"long","pad":"y".repeat(300_000)})
+            ));
+        }
+    }
+    for tail in ["", "{\"at\":\"cut off mid-append"] {
+        write(&path, format!("{content}{tail}"))?;
+        for (env, event, limit) in [
+            (None, None, 1),
+            (Some("staging"), None, 50),
+            (Some("prod"), Some("refused"), 1000),
+            (None, Some("refused"), 100000),
+        ] {
+            let since = chrono::Utc::now() - chrono::Duration::days(7);
+            let mut expected = json_lines(&path)?
+                .filter(|v| {
+                    instant(text(&v["at"])).is_ok_and(|t| t >= since)
+                        && env.is_none_or(|e| text(&v["environment"]) == e)
+                        && event.is_none_or(|e| text(&v["event"]) == e)
+                })
+                .collect::<Vec<_>>();
+            expected.reverse();
+            expected.truncate(limit);
+            assert_eq!(
+                activity::read(dir.path(), &ctx.org, 7, env, event, limit)?,
+                expected
+            );
+        }
+    }
+    write(&path, "")?;
+    assert!(activity::read(dir.path(), &ctx.org, 7, None, None, 10)?.is_empty());
+    // Reading stops at the first row more than a day before the window.
+    let row = |at: &str, n: u32| {
+        format!(
+            "{}\n",
+            json!({"at":at,"org":"acme","environment":"staging","event":"run","n":n})
+        )
+    };
+    write(
+        &path,
+        format!("{}{}{}", row(&now(), 1), row(&old, 2), row(&now(), 3)),
+    )?;
+    let rows = activity::read(dir.path(), &ctx.org, 7, None, None, 10)?;
+    assert_eq!(
+        rows.iter().map(|r| r["n"].clone()).collect::<Vec<_>>(),
+        vec![json!(3)]
+    );
+    Ok(())
+}
+
 #[cfg(unix)]
 #[test]
 fn activity_append_refuses_hard_links_and_repairs_log_permissions() -> Result<()> {
