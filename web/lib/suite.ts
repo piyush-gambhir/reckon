@@ -1,21 +1,32 @@
 export interface SuiteProject {
   name: string;
   href: string;
+  about: string;
+  accent: string;
 }
 
+const project = (name: string, about: string, accent: string): SuiteProject => ({
+  name,
+  href: `https://projects.piyushgambhir.com/${name}`,
+  about,
+  accent: `oklch(${accent})`,
+});
+
 export const suite: readonly SuiteProject[] = [
-  { name: 'jira-cli', href: 'https://projects.piyushgambhir.com/jira-cli' },
-  { name: 'cubeapm-cli', href: 'https://projects.piyushgambhir.com/cubeapm-cli' },
-  { name: 'es-cli', href: 'https://projects.piyushgambhir.com/es-cli' },
-  { name: 'grafana-cli', href: 'https://projects.piyushgambhir.com/grafana-cli' },
-  { name: 'jenkins-cli', href: 'https://projects.piyushgambhir.com/jenkins-cli' },
-  { name: 'nginxpm-cli', href: 'https://projects.piyushgambhir.com/nginxpm-cli' },
-  { name: 'bing-webmaster-cli', href: 'https://projects.piyushgambhir.com/bing-webmaster-cli' },
-  { name: 'gsc-cli', href: 'https://projects.piyushgambhir.com/gsc-cli' },
-  { name: 'reckon', href: 'https://projects.piyushgambhir.com/reckon' },
+  project('jira-cli', 'Issues, sprints and boards in Jira', '0.72 0.13 235'),
+  project('cubeapm-cli', 'Traces, metrics and logs in CubeAPM', '0.72 0.14 300'),
+  project('es-cli', 'Searches, indices and clusters in Elasticsearch', '0.75 0.12 185'),
+  project('grafana-cli', 'Dashboards, queries and alerts in Grafana', '0.75 0.15 60'),
+  project('jenkins-cli', 'Jobs, builds and logs in Jenkins', '0.71 0.16 30'),
+  project('nginxpm-cli', 'Hosts and certificates in Nginx Proxy Manager', '0.75 0.15 150'),
+  project('bing-webmaster-cli', 'Search traffic and crawling in Bing', '0.72 0.15 355'),
+  project('gsc-cli', 'Search traffic and indexing in Google', '0.72 0.13 265'),
+  project('freshdesk-cli', 'Tickets and customers in Freshdesk', '0.71 0.16 30'),
+  project('reckon', 'One place for agents to use all of your tools', '0.85 0.21 150'),
 ];
 
 export function getOtherSuiteProjects(currentSite: string): SuiteProject[] {
   const currentName = currentSite.split('/').at(-1)?.replace(/\.git$/, '');
+
   return suite.filter(({ name }) => name !== currentName);
 }
