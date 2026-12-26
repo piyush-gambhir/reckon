@@ -21,10 +21,17 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check the declared minimum Rust version
+      - name: Set up Rust 1.89.0
         run: |
           rustup toolchain install 1.89.0 --profile minimal
-          cargo +1.89.0 check --locked --all-targets
+          echo "RUSTUP_TOOLCHAIN=1.89.0" >> "$GITHUB_ENV"
+      - name: Cache compiled Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Pull requests read main's cache and never write their own.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Check the declared minimum Rust version
+        run: cargo check --locked --all-targets
 
   rust-security:
     runs-on: ubuntu-24.04-arm
@@ -76,8 +83,10 @@ jobs:
 
       - name: Lint shell scripts
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes shellcheck
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install --yes shellcheck
+          fi
           shellcheck --severity=error scripts/reckon
           find scripts tests -type f -name '*.sh' -print0 | xargs -0 shellcheck --severity=error
 
