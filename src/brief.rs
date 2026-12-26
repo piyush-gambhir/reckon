@@ -21,15 +21,39 @@ pub fn brief(
     let (mut sessions, mut findings, mut pending, mut unknown, mut attention, mut stale) =
         (vec![], vec![], vec![], vec![], vec![], vec![]);
     let mut series: BTreeMap<String, Value> = BTreeMap::new();
+    let mut session_cache = goals::SessionCache::default();
     for folder in entries(&local_path(&root, "sessions")?)?.into_iter().rev() {
+        let id = folder
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
         let path = local_path(&root, folder.strip_prefix(&root)?.join("session.json"))?;
-        let Ok(data) = read_json(&path) else {
+        let read = if path.is_file() {
+            read_json(&path)
+        } else {
+            Err(anyhow!("unknown session: {id}"))
+        };
+        let cached_session = identifier(&id)
+            .and_then(|valid_id| {
+                let data = match &read {
+                    Ok(data) => data,
+                    Err(e) => bail!("{e}"),
+                };
+                validate_session(data, valid_id)?;
+                Ok((folder.clone(), data.clone()))
+            })
+            .map_err(|e| e.to_string());
+        let session_valid = cached_session.is_ok();
+        let session_err = cached_session.as_ref().err().cloned();
+        session_cache.sessions.push((id.clone(), cached_session));
+        let Ok(data) = read else {
             continue;
         };
         if !data.is_object()
             || !data["notes"].is_array()
             || data["org"] != ctx.org
-            || text(&data["id"]) != folder.file_name().unwrap_or_default().to_string_lossy()
+            || text(&data["id"]) != id
             || !envs.contains(&text(&data["environment"]).to_owned())
         {
             continue;
@@ -81,8 +105,13 @@ pub fn brief(
             })
             .collect::<Vec<_>>();
         if !recent.is_empty() {
-            let records =
-                session_path(&root, text(&data["id"])).and_then(|(path, _)| evidence(&path));
+            let records = if session_valid {
+                let res = evidence(&folder).map_err(|e| e.to_string());
+                session_cache.evidence.insert(id.clone(), res.clone());
+                res
+            } else {
+                Err(session_err.unwrap_or_else(|| format!("unknown session: {id}")))
+            };
             for note in recent {
                 let citations = match &records {
                     Ok(records) => investigation::citations(note, records),
@@ -94,6 +123,7 @@ pub fn brief(
             }
         }
     }
+    session_cache.sessions.reverse();
     for folder in entries(&local_path(&root, "actions")?)?.into_iter().rev() {
         local_path(&root, folder.strip_prefix(&root)?.join("action.json"))?;
         let id = folder.file_name().unwrap_or_default().to_string_lossy();
@@ -131,10 +161,12 @@ pub fn brief(
         .filter(|e| envs.contains(&text(&e["environment"]).to_owned()))
         .collect::<Vec<_>>();
     let refused=events.iter().filter(|e|text(&e["event"])=="refused").take(20).map(|e|json!({"at":e["at"],"environment":e["environment"],"actor":e["actor"],"target":e["target"],"command":strings(&e["command"]).join(" "),"detail":e["detail"].as_str().unwrap_or("")})).collect::<Vec<_>>();
+    let mut goal_rows =
+        goals::report_envs(&root, &ctx.org, &envs, registry, Some(&mut session_cache));
     let mut targets = vec![];
     let mut new = vec![];
     for env in &envs {
-        for mut row in goals::report(&root, &ctx.org, env, registry) {
+        for mut row in goal_rows.remove(env).unwrap_or_default() {
             row["environment"] = json!(env);
             targets.push(row);
         }
