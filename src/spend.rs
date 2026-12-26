@@ -1,7 +1,7 @@
 use crate::store::*;
 use crate::*;
 use chrono::{DateTime, Utc};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 const FIELDS: [&str; 4] = ["input", "output", "cache_read", "cache_write"];
 type Totals = BTreeMap<String, [i64; 4]>;
 fn historical_path(path: &Path) -> Option<PathBuf> {
@@ -22,15 +22,32 @@ fn historical_path(path: &Path) -> Option<PathBuf> {
     }
     None
 }
-fn inside(cwd: &str, root: &Path) -> bool {
-    let cwd = Path::new(cwd);
-    if !cwd.is_absolute() {
-        return false;
+struct WorkspaceMatcher {
+    real_root: Option<PathBuf>,
+    cache: HashMap<String, bool>,
+}
+impl WorkspaceMatcher {
+    fn new(root: &Path) -> Self {
+        Self {
+            real_root: historical_path(root),
+            cache: HashMap::new(),
+        }
     }
-    let Some(real_root) = historical_path(root) else {
-        return false;
-    };
-    historical_path(cwd).is_some_and(|path| path.starts_with(real_root))
+    fn contains(&mut self, cwd: &str) -> bool {
+        let Some(real_root) = &self.real_root else {
+            return false;
+        };
+        let path = Path::new(cwd);
+        if !path.is_absolute() {
+            return false;
+        }
+        if let Some(&hit) = self.cache.get(cwd) {
+            return hit;
+        }
+        let hit = historical_path(path).is_some_and(|resolved| resolved.starts_with(real_root));
+        self.cache.insert(cwd.to_owned(), hit);
+        hit
+    }
 }
 fn counter(usage: &Value, field: &str) -> Result<i64> {
     match usage.get(field) {
@@ -259,6 +276,7 @@ fn claude(root: &Path, since: DateTime<Utc>, until: DateTime<Utc>) -> Result<Tot
     .iter()
     .map(|p| re.replace_all(&p.to_string_lossy(), "-").into_owned())
     .collect::<Vec<_>>();
+    let mut matcher = WorkspaceMatcher::new(root);
     let mut messages: BTreeMap<String, (String, [i64; 4])> = BTreeMap::new();
     for project in
         entries(&base).map_err(|error| anyhow!("could not read Claude usage directory: {error}"))?
@@ -296,7 +314,7 @@ fn claude(root: &Path, since: DateTime<Utc>, until: DateTime<Utc>) -> Result<Tot
                     .as_str()
                     .filter(|cwd| !cwd.trim().is_empty())
                     .ok_or_else(|| anyhow!("invalid agent usage workspace"))?;
-                if !inside(cwd, root) {
+                if !matcher.contains(cwd) {
                     continue;
                 }
                 let observed = parse(text(&e["timestamp"]))
@@ -645,6 +663,7 @@ fn codex(root: &Path, since: DateTime<Utc>, until: DateTime<Utc>) -> Result<Tota
     let home = std::env::var("CODEX_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| orgs::expand_home("~/.codex"));
+    let mut matcher = WorkspaceMatcher::new(root);
     let mut totals = Totals::new();
     let mut receipts: BTreeMap<(String, String), CodexReceipt> = BTreeMap::new();
     let mut copied = BTreeMap::new();
@@ -684,7 +703,7 @@ fn codex(root: &Path, since: DateTime<Utc>, until: DateTime<Utc>) -> Result<Tota
             let Some((metadata, header_offset)) = metadata else {
                 continue;
             };
-            let header_scoped = inside(text(&metadata["payload"]["cwd"]), root);
+            let header_scoped = matcher.contains(text(&metadata["payload"]["cwd"]));
             let thread_id = match metadata["payload"].get("id") {
                 None | Some(Value::Null) => None,
                 Some(Value::String(id)) if !id.trim().is_empty() => Some(id.as_str()),
@@ -771,7 +790,7 @@ fn codex(root: &Path, since: DateTime<Utc>, until: DateTime<Utc>) -> Result<Tota
                         .map(str::to_owned);
                     ambiguous_copy |= source_thread.as_deref() == thread_id;
                     let inherited_revision = codex_revision(p);
-                    scoped = inside(text(&p["cwd"]), root);
+                    scoped = matcher.contains(text(&p["cwd"]));
                     relevant |= scoped;
                     if let Some(thread) = &source_thread {
                         revisions.insert(thread.clone(), (inherited_revision.clone(), scoped));
@@ -799,7 +818,7 @@ fn codex(root: &Path, since: DateTime<Utc>, until: DateTime<Utc>) -> Result<Tota
                         owner_marker |= !inherited;
                     }
                     if let Some(cwd) = p["thread_settings"]["cwd"].as_str() {
-                        scoped = inside(cwd, root);
+                        scoped = matcher.contains(cwd);
                     }
                     if let Some(selected) = p["thread_settings"]["model"]
                         .as_str()
@@ -824,7 +843,7 @@ fn codex(root: &Path, since: DateTime<Utc>, until: DateTime<Utc>) -> Result<Tota
                         model = m.into();
                     }
                     if let Some(cwd) = p["cwd"].as_str() {
-                        scoped = inside(cwd, root);
+                        scoped = matcher.contains(cwd);
                     }
                     relevant |= scoped;
                     turn_id = p["turn_id"].as_str().map(str::to_owned);
@@ -1355,4 +1374,29 @@ pub fn over(h: &Path, org: &str) -> Result<Option<String>> {
             limit["days"], limit["tokens"]
         )
     }))
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn workspace_matcher_caches_and_rejects_relative_paths() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().join("ws");
+        let nested = root.join("sub/dir");
+        std::fs::create_dir_all(&nested).expect("nested");
+        let other = dir.path().join("other");
+        std::fs::create_dir_all(&other).expect("other");
+        let mut matcher = WorkspaceMatcher::new(&root);
+        let nested_s = nested.to_string_lossy().into_owned();
+        let other_s = other.to_string_lossy().into_owned();
+        assert!(!matcher.contains("relative/path"));
+        assert!(matcher.cache.is_empty());
+        assert!(matcher.contains(&nested_s));
+        assert!(matcher.contains(&nested_s));
+        assert!(!matcher.contains(&other_s));
+        assert_eq!(matcher.cache.len(), 2);
+        let missing = WorkspaceMatcher::new(&dir.path().join("nonexistent-ws"));
+        let mut missing = missing;
+        assert!(missing.real_root.is_some() || !missing.contains(&nested_s));
+    }
 }
