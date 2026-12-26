@@ -1,233 +1,411 @@
 import Link from 'next/link';
-import { CtaBand } from '@/components/cta-band';
-import { HomeHero } from '@/components/home-hero';
-import { IncidentPanel } from '@/components/incident-panel';
-import { RcaSteps } from '@/components/rca-steps';
-import { Reveal } from '@/components/reveal';
+import type { CSSProperties, ReactNode } from 'react';
+import { AgentStage } from '@/components/agent-stage';
+import { CardFan } from '@/components/card-fan';
+import { CommandLine } from '@/components/command-line';
+import { Gate } from '@/components/gate';
+import { Handoff, HandoffButton } from '@/components/handoff';
+import { heroCards } from '@/components/hero-cards';
+import { Mark } from '@/components/mark';
+import { Output } from '@/components/output';
 import { SiteFooter } from '@/components/site-footer';
-import { ToolbeltSlider } from '@/components/toolbelt-slider';
-import {
-  licenseUrl,
-  repositoryUrl,
-  site,
-  siteMetadataDescription,
-} from '@/lib/site';
+import { SiteHeader } from '@/components/site-header';
+import demo from '@/lib/demo.json';
 import { siteUrl } from '@/lib/shared';
+import { licenseUrl, repositoryUrl, site, siteMetadataDescription } from '@/lib/site';
 import { getOtherSuiteProjects } from '@/lib/suite';
 
-const contextualBodyLinks: Record<
-  string,
-  { href: string; text: string }
-> = {
-  'Orgs and environments': {
-    href: '/docs/connections',
-    text: 'one org in one environment',
+const others = getOtherSuiteProjects(site.repo);
+
+const gets = [
+  {
+    title: 'It knows where it is',
+    body: 'The first command of every task says which company and environment this is, which tools are ready and what’s still open.',
+    command: 'reckon preflight',
   },
-  'Every tool through one command': {
-    href: '/docs/commands',
-    text: 'reckon run',
+  {
+    title: 'One way to reach every tool',
+    body: 'Reckon adds the right login for that one command. The agent is never handed a password or key.',
+    command: 'reckon run jenkins -- build list checkout',
   },
-  'Read-only by construction': {
-    href: '/docs/connections',
-    text: 'read-only mode',
+];
+
+const kept = [
+  {
+    title: 'Every read',
+    body: 'Each command an agent runs in a session is saved with its result, the connection it used and the time.',
+    command: 'reckon log',
   },
-  'Credential isolation': {
-    href: '/docs/connections',
-    text: 'credentials and CLI profile',
+  {
+    title: 'What it found',
+    body: 'Notes point to the reads they came from, so you can check a claim instead of trusting it.',
+    command: 'reckon report <session>',
   },
-  'Saved work': {
-    href: '/docs/investigations',
-    text: 'Sessions',
+  {
+    title: 'Earlier sessions',
+    body: 'Work outlives the chat. Look through earlier sessions and pick one up again.',
+    command: 'reckon history',
   },
-  'Incident investigations': {
-    href: '/docs/investigations',
-    text: 'disciplined RCA workflow',
+  {
+    title: 'A morning summary',
+    body: 'One digest across every company you work in.',
+    command: 'reckon brief --all-orgs',
   },
+];
+
+const tools = [
+  {
+    area: 'Development',
+    names: ['GitHub', 'Jenkins', 'Kubernetes', 'AWS'],
+    href: '/docs/commands/ci-cd',
+  },
+  {
+    area: 'Monitoring',
+    names: ['CubeAPM', 'Grafana', 'Elasticsearch', 'Nginx Proxy Manager'],
+    href: '/docs/commands/observability',
+  },
+  {
+    area: 'Databases',
+    names: ['PostgreSQL', 'MySQL', 'MongoDB', 'ClickHouse', 'Redis', 'Kafka'],
+    href: '/docs/commands/data-and-infra',
+  },
+  {
+    area: 'Product and growth',
+    names: ['Jira', 'Linear', 'Clarity', 'Search Console', 'Bing', 'Google Workspace'],
+    href: '/docs/commands/product-and-growth',
+  },
+  {
+    area: 'Business',
+    names: ['Stripe', 'Razorpay', 'Shopify', 'Resend', 'Sentry', 'Cloudflare', 'Supabase'],
+    href: '/docs/integrations/business',
+  },
+  {
+    area: 'Voice and support',
+    names: ['LiveKit', 'Pipecat', 'WhatsApp', 'Freshdesk'],
+    href: '/docs/integrations/voice',
+  },
+];
+
+const steps = [
+  {
+    title: 'Install',
+    body: 'Get the code and run the setup script on macOS or Linux. It installs any tools you’re missing. On Windows, use WSL2.',
+    command:
+      'git clone https://github.com/piyush-gambhir/reckon.git && cd reckon && bash scripts/setup.sh',
+  },
+  {
+    title: 'Add a company',
+    body: 'Give it a short name and list its environments.',
+    command: 'reckon org add acme --envs prod,uat,dev',
+  },
+  {
+    title: 'Connect a tool',
+    body: 'Reckon creates a private file for the login. You fill it in; the agent never sees it.',
+    command: 'reckon connect jenkins-prod --org acme --provider jenkins --for-env prod',
+  },
+  {
+    title: 'Open your agent',
+    body: 'Claude Code or Codex starts in that company’s folder and stays in that environment.',
+    command: 'reckon open acme/prod',
+  },
+];
+
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'SoftwareApplication',
+      '@id': `${siteUrl}/#software-application`,
+      name: site.name,
+      applicationCategory: 'DeveloperApplication',
+      operatingSystem: ['macOS', 'Linux', 'Windows with WSL2'],
+      license: licenseUrl,
+      url: siteUrl,
+      sameAs: [repositoryUrl],
+      description: siteMetadataDescription,
+      relatedLink: others.map(({ href }) => href),
+      featureList: [
+        'Structured JSON output for agents, plus YAML in wired CLIs that support it',
+        'Read-only safety through roles, safeguards, allowlists, and approval prompts',
+        'Non-interactive automation through shell commands and agent runtime flag passthrough',
+        'Works with any coding agent or agent harness that can run shell commands',
+      ],
+      keywords: [
+        'coding agent',
+        'AI agent CLI',
+        'agent harness',
+        'MCP-free shell integration',
+        'terminal automation',
+        'reckon automation',
+      ],
+    },
+    {
+      '@type': 'WebSite',
+      '@id': `${siteUrl}/#website`,
+      name: site.name,
+      url: siteUrl,
+      inLanguage: 'en',
+      sameAs: [repositoryUrl],
+      description: siteMetadataDescription,
+      relatedLink: others.map(({ href }) => href),
+    },
+  ],
 };
 
 export default function HomePage() {
-  const relatedLinks = getOtherSuiteProjects(site.repo).map(({ href }) => href);
-  const softwareApplication = {
-    '@context': 'https://schema.org',
-    '@type': 'SoftwareApplication',
-    '@id': `${siteUrl}/#software-application`,
-    name: site.name,
-    applicationCategory: 'DeveloperApplication',
-    operatingSystem: ['macOS', 'Linux', 'Windows with WSL2'],
-    license: licenseUrl,
-    url: siteUrl,
-    sameAs: [repositoryUrl],
-    description: siteMetadataDescription,
-    relatedLink: relatedLinks,
-    featureList: [
-      'Structured JSON output for agents, plus YAML in wired CLIs that support it',
-      'Read-only safety through roles, safeguards, allowlists, and approval prompts',
-      'Non-interactive automation through shell commands and agent runtime flag passthrough',
-      'Works with any coding agent or agent harness that can run shell commands',
-    ],
-    keywords: [
-      'coding agent',
-      'AI agent CLI',
-      'agent harness',
-      'MCP-free shell integration',
-      'terminal automation',
-      'reckon automation',
-    ],
-  };
-  const website = {
-    '@context': 'https://schema.org',
-    '@type': 'WebSite',
-    '@id': `${siteUrl}/#website`,
-    name: site.name,
-    url: siteUrl,
-    inLanguage: 'en',
-    sameAs: [repositoryUrl],
-    description: siteMetadataDescription,
-    relatedLink: relatedLinks,
-  };
-
-  return (
-    <main className="osmo-home flex flex-1 flex-col">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: serializeJsonLd(softwareApplication) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: serializeJsonLd(website) }}
-      />
-      <HomeHero />
-
-      {/* Stack strip */}
-      {site.compatible && site.compatible.length > 0 ? (
-        <section
-          id="stack"
-          className="osmo-section osmo-section--compatible"
-          aria-labelledby="compatible-heading"
-        >
-          <div className="osmo-container">
-            <Reveal className="osmo-section__header">
-              <h2 id="compatible-heading" className="compatible-heading">
-                Speaks the language of your stack
-              </h2>
-            </Reveal>
-            <Reveal className="compatible-marquee">
-              <div className="compatible-marquee__track">
-                {Array.from(
-                  {
-                    // Each copy is one full set, so the scroll speed stays fixed
-                    // per site; enough copies guarantee the track always overruns
-                    // the widest container so no blank gap sweeps through.
-                    length: Math.max(
-                      4,
-                      Math.ceil(24 / site.compatible.length) + 1,
-                    ),
-                  },
-                  (_, copyIndex) => (
-                    <span
-                      className="compatible-marquee__list"
-                      aria-hidden={copyIndex > 0 || undefined}
-                      key={copyIndex}
-                    >
-                      {site.compatible?.map((item) => (
-                        <span className="compatible-marquee__item" key={item}>
-                          {item}
-                          <span aria-hidden>{' · '}</span>
-                        </span>
-                      ))}
-                    </span>
-                  ),
-                )}
-              </div>
-            </Reveal>
-          </div>
-        </section>
-      ) : null}
-
-      <RcaSteps />
-
-      {/* Features */}
-      <section
-        className="osmo-section osmo-section--features"
-        aria-labelledby="features-heading"
-      >
-        <div className="osmo-container">
-          <Reveal className="osmo-section__header">
-            <h2 id="features-heading" className="osmo-section__title">
-              {site.featuresTitle ?? 'Everything, from one binary'}
-            </h2>
-            <p className="osmo-section__subtitle">
-              {site.featuresSubtitle ??
-                'Built for humans at the keyboard and coding agents alike.'}
-            </p>
-          </Reveal>
-
-          <Reveal className="osmo-card-grid osmo-card-grid--features" stagger>
-            {site.features.map(({ icon: Icon, title, body }, index) => (
-              <article
-                key={title}
-                className="osmo-card osmo-feature-card"
-                data-reveal-item
-              >
-                <div className="osmo-feature-card__top">
-                  <span className="osmo-feature-card__icon" aria-hidden="true">
-                    <Icon />
-                  </span>
-                  <span className="osmo-eyebrow osmo-card__number">
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
-                </div>
-                <h3 className="osmo-card__title">{title}</h3>
-                <p className="osmo-card__body">
-                  <ContextualBody
-                    body={body}
-                    link={contextualBodyLinks[title]}
-                  />
-                </p>
-              </article>
-            ))}
-          </Reveal>
-        </div>
-      </section>
-
-      <ToolbeltSlider />
-
-      <IncidentPanel />
-
-      {/* CTA band */}
-      <section className="osmo-section osmo-section--cta">
-        <div className="osmo-container">
-          <Reveal className="osmo-cta-card__reveal">
-            <CtaBand />
-          </Reveal>
-        </div>
-      </section>
-
-      <SiteFooter />
-    </main>
-  );
-}
-
-function ContextualBody({
-  body,
-  link,
-}: {
-  body: string;
-  link?: { href: string; text: string };
-}) {
-  if (!link || !body.includes(link.text)) return body;
-
-  const [before, after] = body.split(link.text, 2);
-
   return (
     <>
-      {before}
-      <Link href={link.href}>{link.text}</Link>
-      {after}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(structuredData).replace(/</g, '\\u003c'),
+        }}
+      />
+      <SiteHeader overHero />
+      <main className="flex-1">
+        <section className="hero">
+          <div className="hero-copy wrap flex flex-col items-center pt-14 text-center sm:pt-16">
+            <h1 className="max-w-[21ch] text-balance text-[clamp(2.5rem,5.4vw,4.25rem)] font-semibold leading-[1.02] tracking-[-0.045em]">
+              {site.tagline.split(' ').map((word, index) => (
+                <span key={word}>
+                  <span className="rise">
+                    <span style={{ animationDelay: `${index * 60}ms` }}>{word}</span>
+                  </span>{' '}
+                </span>
+              ))}
+            </h1>
+            <p className="mt-5 max-w-[38rem] text-pretty text-lg leading-relaxed text-[#c9ccd0]">
+              {site.description}
+            </p>
+            <div className="mt-8 flex flex-wrap justify-center gap-3">
+              <HandoffButton />
+              <a
+                href="#setup"
+                className="inline-flex h-12 items-center rounded-full bg-white/12 px-6 font-medium hover:bg-white/18"
+              >
+                Set it up yourself
+              </a>
+            </div>
+          </div>
+          <div className="mt-12 sm:mt-14">
+            <CardFan cards={heroCards} />
+          </div>
+        </section>
+
+        <Section
+          title="One place at a time"
+          intro="Open the agent somewhere else and different tools answer. Pick a place to see what works there and what is refused."
+        >
+          <AgentStage />
+          <p className="mt-4 text-sm leading-relaxed text-soft">
+            Real output from Reckon, with two made-up companies. Reading this as an agent? Start
+            with{' '}
+            <a href={`${siteUrl}/llms.txt`} className="text-link font-mono">
+              llms.txt
+            </a>
+            .
+          </p>
+        </Section>
+
+        <Section
+          title="Made for agents first"
+          intro={
+            <>
+              An agent works better when it knows where it stands and can’t reach the wrong
+              thing.{' '}
+              <Link href="/docs/agents" className="text-link">
+                How agents use it
+              </Link>
+            </>
+          }
+        >
+          <Facts items={gets} />
+        </Section>
+
+        <section className="mt-24 bg-raised py-20 text-white sm:mt-32 sm:py-28">
+          <div className="wrap">
+            <h2 className="max-w-[18ch] text-balance text-4xl font-semibold leading-[1.05] tracking-[-0.035em] sm:text-6xl">
+              It can ask. Only you can approve.
+            </h2>
+            <p className="mb-10 mt-5 max-w-[40rem] text-lg leading-relaxed text-[#b9bec5]">
+              Agents read freely and change nothing. When something needs to change, the agent
+              prepares it and you say yes in your own terminal.
+            </p>
+            <Gate />
+            <div className="mt-16 grid gap-4 lg:grid-cols-2">
+              <Terminal
+                title="The agent’s terminal"
+                runs={[demo.delete, demo.prepare, demo.selfApply]}
+              />
+              <Terminal title="Your terminal" runs={[demo.apply]} note />
+            </div>
+          </div>
+        </section>
+
+        <Section
+          title="It picks up where it left off"
+          intro="Work is saved, so the next session starts from what the last one learned. Each company has its own folder for knowledge, sessions and notes, so nothing from one ends up in another."
+        >
+          <Facts items={kept} />
+        </Section>
+
+        <Section
+          title="The tools you already use"
+          intro={
+            <>
+              Reckon runs each tool’s own command line with the right login. Database
+              commands ask you first, every time.{' '}
+              <Link href="/docs/connections" className="text-link">
+                How connections work
+              </Link>
+            </>
+          }
+        >
+          <ul className="grid gap-2">
+            {tools.map(({ area, names, href }) => (
+              <li
+                key={area}
+                className="grid gap-x-10 gap-y-1 rounded-xl bg-raised px-5 py-4 sm:px-6 md:grid-cols-[14rem_1fr] md:items-baseline"
+              >
+                <Link href={href} className="text-link justify-self-start text-soft">
+                  {area}
+                </Link>
+                <p className="text-lg font-medium leading-relaxed sm:text-xl">
+                  {names.join(', ')}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </Section>
+
+        <Section
+          id="setup"
+          title="Set it up"
+          intro={
+            <>
+              Hand it to your agent, or run four commands yourself. The{' '}
+              <Link href="/docs/quickstart" className="text-link">
+                quick start
+              </Link>{' '}
+              explains each one.
+            </>
+          }
+        >
+          <Handoff />
+          <ol className="mt-12 grid gap-x-16 gap-y-10 md:grid-cols-2">
+            {steps.map(({ title, body, command }, index) => (
+              <li key={title} className="flex flex-col">
+                <h3 className="text-lg font-semibold">
+                  <span className="mr-2.5 text-brand">{index + 1}</span>
+                  {title}
+                </h3>
+                <p className="mb-4 mt-1 leading-relaxed text-soft">{body}</p>
+                <CommandLine command={command} className="mt-auto" />
+              </li>
+            ))}
+          </ol>
+        </Section>
+
+        <Section
+          title="The command lines behind it"
+          intro="Reckon runs on its own, but these were made to go with it. Each one works without Reckon too."
+        >
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {others.map(({ name, href, about, accent }) => (
+              <li key={name}>
+                <a
+                  href={href}
+                  style={{ '--sister': accent, '--site-accent': accent } as CSSProperties}
+                  className="sister flex h-full items-center gap-4 rounded-xl p-4"
+                >
+                  <Mark className="size-10 shrink-0" />
+                  <span>
+                    <span className="block font-semibold">{name}</span>
+                    <span className="block text-[0.9375rem] leading-snug">{about}</span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      </main>
+      <SiteFooter />
     </>
   );
 }
 
-function serializeJsonLd(value: object): string {
-  return JSON.stringify(value).replace(/</g, '\\u003c');
+function Facts({ items }: { items: { title: string; body: string; command: string }[] }) {
+  return (
+    <dl className="grid gap-3 md:grid-cols-2">
+      {items.map(({ title, body, command }) => (
+        <div key={title} className="rounded-2xl bg-raised p-6">
+          <dt className="text-lg font-semibold">{title}</dt>
+          <dd className="mt-1 leading-relaxed text-soft">
+            {body}
+            <code className="mt-3 block font-mono text-[0.8125rem] text-ink">{command}</code>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Terminal({
+  title,
+  runs,
+  note = false,
+}: {
+  title: string;
+  runs: { command: string; output: string }[];
+  note?: boolean;
+}) {
+  return (
+    <figure className="flex min-w-0 flex-col">
+      <figcaption className="mb-2.5 font-semibold">{title}</figcaption>
+      <div className="terminal flex-1 rounded-xl bg-[#26292e] px-4 py-5 sm:px-6">
+        {runs.map(({ command, output }, index) => (
+          <pre
+            key={command}
+            className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${index ? 'mt-5' : ''}`}
+          >
+            <span className="term-key select-none">$ </span>
+            {command}
+            {'\n'}
+            <Output text={output} />
+          </pre>
+        ))}
+        {note ? (
+          <p className="mt-6 font-sans text-[0.9375rem] leading-relaxed text-[#a4a9b0]">
+            For production you type the company’s name, so a stray Enter can’t change
+            anything.
+          </p>
+        ) : null}
+      </div>
+    </figure>
+  );
+}
+
+function Section({
+  id,
+  title,
+  intro,
+  children,
+}: {
+  id?: string;
+  title: string;
+  intro: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      id={id}
+      className="wrap scroll-mt-4 pt-24 last:pb-24 sm:pt-32 sm:last:pb-32"
+    >
+      <h2 className="max-w-[20ch] text-balance text-4xl font-semibold leading-[1.05] tracking-[-0.035em] sm:text-5xl">
+        {title}
+      </h2>
+      <p className="mt-4 max-w-[40rem] text-lg leading-relaxed text-soft">{intro}</p>
+      <div className="mt-10">{children}</div>
+    </section>
+  );
 }
