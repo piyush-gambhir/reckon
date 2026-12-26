@@ -4,12 +4,14 @@ use crate::{
     store::*,
 };
 use std::collections::BTreeMap;
-pub fn brief(
+fn brief_with_spend(
     h: &Path,
     ctx: &Context,
     registry: &Registry,
     days: i64,
     envs: &[String],
+    prices: Option<&Value>,
+    precomputed_warning: Option<Option<String>>,
 ) -> Result<Value> {
     let envs = if envs.is_empty() {
         vec![ctx.env.clone()]
@@ -165,13 +167,25 @@ pub fn brief(
             text(&r["workflow"]).to_owned(),
         )
     });
-    let warning = match spend::over(h, &ctx.org) {
-        Ok(v) => v,
-        Err(e) => Some(format!("could not check the agent budget: {e}")),
+    let warning = match precomputed_warning {
+        Some(v) => v,
+        None => match spend::over_from_data(h, &ctx.org, &ctx.data, prices) {
+            Ok(v) => v,
+            Err(e) => Some(format!("could not check the agent budget: {e}")),
+        },
     };
     Ok(
         json!({"org":ctx.org,"environment":if envs.len()==1{ctx.env.as_str()}else{"all"},"days":days,"open_sessions":sessions,"recent_findings":findings.into_iter().take(20).collect::<Vec<_>>(),"writes_waiting_for_approval":pending,"writes_with_unknown_outcome":unknown,"connections_needing_attention":attention,"stale_knowledge":stale,"refused_runs":refused,"runs":events.iter().filter(|e|text(&e["event"])=="run").count(),"goals":targets,"inbox":new,"agent_budget":warning.into_iter().collect::<Vec<_>>(),"reviews":reviews}),
     )
+}
+pub fn brief(
+    h: &Path,
+    ctx: &Context,
+    registry: &Registry,
+    days: i64,
+    envs: &[String],
+) -> Result<Value> {
+    brief_with_spend(h, ctx, registry, days, envs, None, None)
 }
 pub fn all_orgs(h: &Path, registry: &Registry, days: i64) -> Result<Value> {
     ensure!(
@@ -179,12 +193,41 @@ pub fn all_orgs(h: &Path, registry: &Registry, days: i64) -> Result<Value> {
         "a pinned agent sees only its own org; run reckon brief --all-orgs in your own terminal"
     );
     let mut results = vec![];
+    let mut prices: Option<Value> = None;
     for org in orgs::orgs(h)? {
         let data = orgs::load(h, &org, registry)?;
         let envs = strings(&data["environments"]);
         let ctx = Context::from_data(data, &envs[0]);
-        let mut r = brief(h, &ctx, registry, days, &envs)?;
-        r["agent_tokens"] = spend::report(h, &org, days)?["tokens"].clone();
+        let table = match &prices {
+            Some(table) => table,
+            None => prices.insert(spend::load_prices(h)?),
+        };
+        let matching_report = match spend::budget_from_data(&ctx.data) {
+            Ok(limit) if truth(&limit) && limit["days"].as_i64().unwrap_or(30) == days => {
+                let report = spend::report_with(h, &org, days, Some(&ctx.data), Some(table))?;
+                let warning = spend::budget_warning(&org, &limit, &report);
+                Some((warning, report))
+            }
+            _ => None,
+        };
+        let (precomputed_warning, report) = match matching_report {
+            Some((warning, report)) => (Some(warning), Some(report)),
+            None => (None, None),
+        };
+        let mut r = brief_with_spend(
+            h,
+            &ctx,
+            registry,
+            days,
+            &envs,
+            Some(table),
+            precomputed_warning,
+        )?;
+        let report = match report {
+            Some(report) => report,
+            None => spend::report_with(h, &org, days, Some(&ctx.data), Some(table))?,
+        };
+        r["agent_tokens"] = report["tokens"].clone();
         results.push(r);
     }
     Ok(json!({"days":days,"orgs":results}))
@@ -357,4 +400,22 @@ pub fn render_all(result: &Value) -> String {
         lines.push(String::new());
     }
     lines.join("\n")
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn all_orgs_matches_budget_and_report_windows() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let h = dir.path();
+        let registry = orgs::providers().expect("registry");
+        orgs::create(h, "alpha", None, vec!["staging".into()], None, &registry).expect("add alpha");
+        orgs::create(h, "beta", None, vec!["staging".into()], None, &registry).expect("add beta");
+        spend::set_budget(h, "alpha", 100, 7).expect("alpha budget");
+        spend::set_budget(h, "beta", 100, 30).expect("beta budget");
+        let out = all_orgs(h, &registry, 7).expect("all_orgs");
+        assert_eq!(array(&out["orgs"]).len(), 2);
+        assert_eq!(out["orgs"][0]["org"], "alpha");
+        assert_eq!(out["orgs"][1]["org"], "beta");
+    }
 }
