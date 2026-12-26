@@ -67,18 +67,11 @@ pub fn read(
         return Ok(vec![]);
     }
     let since = chrono::Utc::now() - chrono::Duration::days(days);
-    let mut rows = std::collections::VecDeque::new();
-    for v in json_lines(&path)? {
-        if !instant(text(&v["at"])).is_ok_and(|t| t >= since)
-            || env.is_some_and(|e| text(&v["environment"]) != e)
-            || event.is_some_and(|e| text(&v["event"]) != e)
-        {
-            continue;
-        }
-        rows.push_back(v);
-        if rows.len() > limit {
-            rows.pop_front();
-        }
-    }
-    Ok(rows.into_iter().rev().take(limit).collect())
+    Ok(json_lines_since(&path, since)?
+        .filter(|v| {
+            env.is_none_or(|e| text(&v["environment"]) == e)
+                && event.is_none_or(|e| text(&v["event"]) == e)
+        })
+        .take(limit)
+        .collect())
 }

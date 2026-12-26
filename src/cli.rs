@@ -326,9 +326,9 @@ fn preflight(h: &Path, ctx: &Context, registry: &Registry) -> Result<Value> {
 }
 
 fn version_tuple(value: &str) -> Option<(u64, u64, u64)> {
-    let preferred = regex::Regex::new(r"(?i)version[\s:=]+v?(\d+)\.(\d+)\.(\d+)").ok()?;
+    let preferred = constant_regex!(r"(?i)version[\s:=]+v?(\d+)\.(\d+)\.(\d+)");
 
-    let fallback = regex::Regex::new(r"v?(\d+)\.(\d+)\.(\d+)").ok()?;
+    let fallback = constant_regex!(r"v?(\d+)\.(\d+)\.(\d+)");
 
     let c = preferred
         .captures(value)

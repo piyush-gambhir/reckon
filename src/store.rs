@@ -30,7 +30,7 @@ pub fn window(start: &str, end: &str) -> Result<Value> {
 pub fn identifier(value: &str) -> Result<&str> {
     ensure!(
         !value.contains("..")
-            && regex::Regex::new(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,119}$")?.is_match(value),
+            && constant_regex!(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,119}$").is_match(value),
         "invalid identifier"
     );
     Ok(value)
@@ -234,6 +234,85 @@ pub fn json_lines(path: &Path) -> Result<impl Iterator<Item = Value>> {
         .split(b'\n')
         .map_while(std::result::Result::ok)
         .filter_map(|line| serde_json::from_slice(&line).ok()))
+}
+/// Parsed log lines from the end of the file backwards, newest first, skipping
+/// lines that do not parse, so readers that want the latest entries stop early.
+pub fn json_lines_rev(path: &Path) -> Result<impl Iterator<Item = Value>> {
+    use std::io::{Seek, SeekFrom};
+    let mut file = open_read(path)?;
+    let metadata = file.metadata()?;
+    ensure!(metadata.is_file(), "local log must be a regular file");
+    let mut position = metadata.len();
+    // Chunks of the line that continues past the start of the last chunk read,
+    // nearest first. They are joined once, when the line's start is found, so a
+    // very long line costs linear time rather than a copy per chunk.
+    let mut pending: Vec<Vec<u8>> = vec![];
+    let join = |head: &[u8], pending: &mut Vec<Vec<u8>>| {
+        let mut line = head.to_vec();
+        while let Some(piece) = pending.pop() {
+            line.extend_from_slice(&piece);
+        }
+        line
+    };
+    let mut lines: Vec<Vec<u8>> = vec![];
+    let mut done = false;
+    Ok(std::iter::from_fn(move || {
+        loop {
+            if let Some(line) = lines.pop() {
+                return Some(line);
+            }
+            if done {
+                return None;
+            }
+            if position == 0 {
+                done = true;
+                return Some(join(&[], &mut pending));
+            }
+            let size = position.min(64 * 1024);
+            position -= size;
+            let mut chunk = vec![0; size as usize];
+            if file.seek(SeekFrom::Start(position)).is_err() || file.read_exact(&mut chunk).is_err()
+            {
+                // A forward reader stops at a read error too; keep what was read.
+                done = true;
+                return None;
+            }
+            let Some(first) = chunk.iter().position(|b| *b == b'\n') else {
+                pending.push(chunk);
+                continue;
+            };
+            // `lines` is popped from the end, so the oldest line goes in first.
+            let mut parts = chunk[first + 1..].rsplit(|b| *b == b'\n');
+            let last = parts.next().unwrap_or_default();
+            let mut found: Vec<Vec<u8>> = vec![join(last, &mut pending)];
+            found.extend(parts.map(<[u8]>::to_vec));
+            found.reverse();
+            lines = found;
+            pending.push(chunk[..first].to_vec());
+        }
+    })
+    .filter_map(|line| serde_json::from_slice(&line).ok()))
+}
+/// Rows recorded at or after `since`, newest first. Rows are appended in time
+/// order, so reading stops after a long run of older ones. A few older rows are
+/// not enough: a clock that was briefly wrong must not hide the rows before it.
+pub fn json_lines_since(
+    path: &Path,
+    since: chrono::DateTime<chrono::Utc>,
+) -> Result<impl Iterator<Item = Value>> {
+    let mut older = 0;
+    Ok(json_lines_rev(path)?
+        .map_while(move |row| {
+            let at = instant(text(&row["at"]));
+            let recent = at.as_ref().is_ok_and(|at| *at >= since);
+            if recent {
+                older = 0;
+            } else if at.is_ok() {
+                older += 1;
+            }
+            (older < 1000).then_some((recent, row))
+        })
+        .filter_map(|(recent, row)| recent.then_some(row)))
 }
 pub fn pick<'a>(data: &'a Value, path: &str) -> &'a Value {
     let mut item = data;

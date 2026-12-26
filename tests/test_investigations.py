@@ -147,6 +147,27 @@ class WorkflowTests(Fixture):
         self.assertEqual(calls.read_text(), "xxx")
         self.assertEqual(len(evidence(path)), 3)
 
+    def test_native_collection_resolves_each_sources_credentials_once(self):
+        # Every keychain or 1Password lookup is a round trip; a collection with many
+        # reads from one source must not repeat it per read.
+        lookups = self.dir / "lookups"
+        store = ("from pathlib import Path\np=Path(" + repr(str(lookups)) + ")\n"
+                 "p.write_text((p.read_text() if p.exists() else '') + 'x')\nprint('secret-for-test')\n")
+        for binary in ("security", "secret-tool"):
+            self.fake(store, binary)
+        self.secret("acme", "cubeapm", [line.split("=")[0] + "=keychain:cubeapm-password" if line.startswith("CUBEAPM_PASSWORD=") else line
+                                        for line in CUBEAPM])
+        self.mapping["services"][0]["sources"]["cubeapm"]["metrics"] = {f"m{i}": f"latency_{i}{{service=$service}}" for i in range(3)}
+        self.save_mapping()
+        self.fake("print(" + repr(EMPTY_METRICS) + ")\n")
+        _, data = self.session()
+        result = self.cli("collect", data["id"], "--org", "acme", "--env", "staging", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        records = json.loads(result.stdout)
+        self.assertEqual(len(records), 6)
+        self.assertTrue(all(r["status"] == "ok" for r in records))
+        self.assertEqual(lookups.read_text(), "x")
+
     def test_native_collection_reuse_is_bound_to_the_current_source(self):
         self.fake("print(" + repr(EMPTY_METRICS) + ")\n")
         _, data = self.session()

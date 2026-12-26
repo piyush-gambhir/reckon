@@ -4,12 +4,14 @@ use crate::{
     store::*,
 };
 use std::collections::BTreeMap;
-pub fn brief(
+fn brief_with_spend(
     h: &Path,
     ctx: &Context,
     registry: &Registry,
     days: i64,
     envs: &[String],
+    prices: Option<&Value>,
+    precomputed_warning: Option<Option<String>>,
 ) -> Result<Value> {
     let envs = if envs.is_empty() {
         vec![ctx.env.clone()]
@@ -21,15 +23,39 @@ pub fn brief(
     let (mut sessions, mut findings, mut pending, mut unknown, mut attention, mut stale) =
         (vec![], vec![], vec![], vec![], vec![], vec![]);
     let mut series: BTreeMap<String, Value> = BTreeMap::new();
+    let mut session_cache = goals::SessionCache::default();
     for folder in entries(&local_path(&root, "sessions")?)?.into_iter().rev() {
+        let id = folder
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
         let path = local_path(&root, folder.strip_prefix(&root)?.join("session.json"))?;
-        let Ok(data) = read_json(&path) else {
+        let read = if path.is_file() {
+            read_json(&path)
+        } else {
+            Err(anyhow!("unknown session: {id}"))
+        };
+        let cached_session = identifier(&id)
+            .and_then(|valid_id| {
+                let data = match &read {
+                    Ok(data) => data,
+                    Err(e) => bail!("{e}"),
+                };
+                validate_session(data, valid_id)?;
+                Ok((folder.clone(), data.clone()))
+            })
+            .map_err(|e| e.to_string());
+        let session_valid = cached_session.is_ok();
+        let session_err = cached_session.as_ref().err().cloned();
+        session_cache.sessions.push((id.clone(), cached_session));
+        let Ok(data) = read else {
             continue;
         };
         if !data.is_object()
             || !data["notes"].is_array()
             || data["org"] != ctx.org
-            || text(&data["id"]) != folder.file_name().unwrap_or_default().to_string_lossy()
+            || text(&data["id"]) != id
             || !envs.contains(&text(&data["environment"]).to_owned())
         {
             continue;
@@ -81,8 +107,13 @@ pub fn brief(
             })
             .collect::<Vec<_>>();
         if !recent.is_empty() {
-            let records =
-                session_path(&root, text(&data["id"])).and_then(|(path, _)| evidence(&path));
+            let records = if session_valid {
+                let res = evidence(&folder).map_err(|e| e.to_string());
+                session_cache.evidence.insert(id.clone(), res.clone());
+                res
+            } else {
+                Err(session_err.unwrap_or_else(|| format!("unknown session: {id}")))
+            };
             for note in recent {
                 let citations = match &records {
                     Ok(records) => investigation::citations(note, records),
@@ -94,6 +125,7 @@ pub fn brief(
             }
         }
     }
+    session_cache.sessions.reverse();
     for folder in entries(&local_path(&root, "actions")?)?.into_iter().rev() {
         local_path(&root, folder.strip_prefix(&root)?.join("action.json"))?;
         let id = folder.file_name().unwrap_or_default().to_string_lossy();
@@ -110,16 +142,45 @@ pub fn brief(
             unknown.push(row);
         }
     }
+    let connections = object(&ctx.data["connections"]);
+    let mut which_cache = std::collections::HashMap::<String, bool>::new();
+    let mut state_by_conn = BTreeMap::<String, String>::new();
+    for (name, conn) in &connections {
+        if !envs.iter().any(|env| orgs::applies(conn, env)) {
+            continue;
+        }
+        let spec = &registry[text(&conn["provider"])];
+        let state = match orgs::configured(h, &ctx.org, name, spec, None) {
+            Ok(ready) => {
+                let binary = text(&spec["binary"]);
+                let installed = *which_cache
+                    .entry(binary.to_owned())
+                    .or_insert_with(|| which(binary).is_some());
+                if !installed {
+                    "no_cli"
+                } else if ready {
+                    "ready"
+                } else {
+                    "no_credentials"
+                }
+                .to_owned()
+            }
+            Err(e) => format!("invalid: {e}"),
+        };
+        state_by_conn.insert(name.clone(), state);
+    }
     for env in &envs {
-        let scoped = Context::from_data(ctx.data.clone(), env);
         let prefix = if envs.len() > 1 {
             format!("[{env}] ")
         } else {
             String::new()
         };
-        for r in orgs::describe(h, &scoped, registry) {
-            if truth(&r["applies"]) && text(&r["state"]) != "ready" {
-                let message = format!("{prefix}{}: {}", text(&r["connection"]), text(&r["state"]));
+        for (name, conn) in &connections {
+            if orgs::applies(conn, env)
+                && let Some(state) = state_by_conn.get(name)
+                && state != "ready"
+            {
+                let message = format!("{prefix}{name}: {state}");
                 if !attention.contains(&message) {
                     attention.push(message);
                 }
@@ -131,15 +192,19 @@ pub fn brief(
         .filter(|e| envs.contains(&text(&e["environment"]).to_owned()))
         .collect::<Vec<_>>();
     let refused=events.iter().filter(|e|text(&e["event"])=="refused").take(20).map(|e|json!({"at":e["at"],"environment":e["environment"],"actor":e["actor"],"target":e["target"],"command":strings(&e["command"]).join(" "),"detail":e["detail"].as_str().unwrap_or("")})).collect::<Vec<_>>();
+    let mut goal_rows =
+        goals::report_envs(&root, &ctx.org, &envs, registry, Some(&mut session_cache));
     let mut targets = vec![];
-    let mut new = vec![];
     for env in &envs {
-        for mut row in goals::report(&root, &ctx.org, env, registry) {
+        for mut row in goal_rows.remove(env).unwrap_or_default() {
             row["environment"] = json!(env);
             targets.push(row);
         }
-        new.extend(watches::inbox(h, &ctx.org, days, Some(env))?);
     }
+    let mut new = watches::inbox(h, &ctx.org, days, None)?
+        .into_iter()
+        .filter(|r| envs.iter().any(|env| text(&r["environment"]) == env))
+        .collect::<Vec<_>>();
     new.sort_by_key(|r| std::cmp::Reverse(text(&r["at"]).to_owned()));
     new.truncate(30);
     for layer in std::iter::once("_shared".to_owned()).chain(envs.clone()) {
@@ -165,13 +230,25 @@ pub fn brief(
             text(&r["workflow"]).to_owned(),
         )
     });
-    let warning = match spend::over(h, &ctx.org) {
-        Ok(v) => v,
-        Err(e) => Some(format!("could not check the agent budget: {e}")),
+    let warning = match precomputed_warning {
+        Some(v) => v,
+        None => match spend::over_from_data(h, &ctx.org, &ctx.data, prices) {
+            Ok(v) => v,
+            Err(e) => Some(format!("could not check the agent budget: {e}")),
+        },
     };
     Ok(
         json!({"org":ctx.org,"environment":if envs.len()==1{ctx.env.as_str()}else{"all"},"days":days,"open_sessions":sessions,"recent_findings":findings.into_iter().take(20).collect::<Vec<_>>(),"writes_waiting_for_approval":pending,"writes_with_unknown_outcome":unknown,"connections_needing_attention":attention,"stale_knowledge":stale,"refused_runs":refused,"runs":events.iter().filter(|e|text(&e["event"])=="run").count(),"goals":targets,"inbox":new,"agent_budget":warning.into_iter().collect::<Vec<_>>(),"reviews":reviews}),
     )
+}
+pub fn brief(
+    h: &Path,
+    ctx: &Context,
+    registry: &Registry,
+    days: i64,
+    envs: &[String],
+) -> Result<Value> {
+    brief_with_spend(h, ctx, registry, days, envs, None, None)
 }
 pub fn all_orgs(h: &Path, registry: &Registry, days: i64) -> Result<Value> {
     ensure!(
@@ -179,12 +256,41 @@ pub fn all_orgs(h: &Path, registry: &Registry, days: i64) -> Result<Value> {
         "a pinned agent sees only its own org; run reckon brief --all-orgs in your own terminal"
     );
     let mut results = vec![];
+    let mut prices: Option<Value> = None;
     for org in orgs::orgs(h)? {
         let data = orgs::load(h, &org, registry)?;
         let envs = strings(&data["environments"]);
         let ctx = Context::from_data(data, &envs[0]);
-        let mut r = brief(h, &ctx, registry, days, &envs)?;
-        r["agent_tokens"] = spend::report(h, &org, days)?["tokens"].clone();
+        let table = match &prices {
+            Some(table) => table,
+            None => prices.insert(spend::load_prices(h)?),
+        };
+        let matching_report = match spend::budget_from_data(&ctx.data) {
+            Ok(limit) if truth(&limit) && limit["days"].as_i64().unwrap_or(30) == days => {
+                let report = spend::report_with(h, &org, days, Some(&ctx.data), Some(table))?;
+                let warning = spend::budget_warning(&org, &limit, &report);
+                Some((warning, report))
+            }
+            _ => None,
+        };
+        let (precomputed_warning, report) = match matching_report {
+            Some((warning, report)) => (Some(warning), Some(report)),
+            None => (None, None),
+        };
+        let mut r = brief_with_spend(
+            h,
+            &ctx,
+            registry,
+            days,
+            &envs,
+            Some(table),
+            precomputed_warning,
+        )?;
+        let report = match report {
+            Some(report) => report,
+            None => spend::report_with(h, &org, days, Some(&ctx.data), Some(table))?,
+        };
+        r["agent_tokens"] = report["tokens"].clone();
         results.push(r);
     }
     Ok(json!({"days":days,"orgs":results}))
@@ -357,4 +463,93 @@ pub fn render_all(result: &Value) -> String {
         lines.push(String::new());
     }
     lines.join("\n")
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn all_orgs_matches_budget_and_report_windows() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let h = dir.path();
+        let registry = orgs::providers().expect("registry");
+        orgs::create(h, "alpha", None, vec!["staging".into()], None, &registry).expect("add alpha");
+        orgs::create(h, "beta", None, vec!["staging".into()], None, &registry).expect("add beta");
+        spend::set_budget(h, "alpha", 100, 7).expect("alpha budget");
+        spend::set_budget(h, "beta", 100, 30).expect("beta budget");
+        let out = all_orgs(h, &registry, 7).expect("all_orgs");
+        assert_eq!(array(&out["orgs"]).len(), 2);
+        assert_eq!(out["orgs"][0]["org"], "alpha");
+        assert_eq!(out["orgs"][1]["org"], "beta");
+    }
+    #[test]
+    fn hoisted_attention_matches_env_scope_and_order() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let h = dir.path();
+        let registry = orgs::providers().expect("registry");
+        orgs::create(
+            h,
+            "acme",
+            None,
+            vec!["staging".into(), "prod".into()],
+            None,
+            &registry,
+        )
+        .expect("add org");
+        let mut data = orgs::load(h, "acme", &registry).expect("load");
+        data["connections"]["graf-all"] = json!({"provider": "grafana"});
+        data["connections"]["graf-prod"] = json!({"provider": "grafana", "env": "prod"});
+        orgs::save(h, &data, &registry).expect("save");
+        let ctx = Context::from_data(data, "staging");
+        let envs = vec!["staging".into(), "prod".into()];
+        let out = brief(h, &ctx, &registry, 7, &envs).expect("brief");
+        let attention = strings(&out["connections_needing_attention"]);
+        assert_eq!(attention.len(), 3);
+        assert!(attention[0].starts_with("[staging] graf-all: "));
+        assert!(attention[1].starts_with("[prod] graf-all: "));
+        assert!(attention[2].starts_with("[prod] graf-prod: "));
+        let single = brief(h, &ctx, &registry, 7, &["staging".into()]).expect("single");
+        let single_att = strings(&single["connections_needing_attention"]);
+        assert_eq!(single_att.len(), 1);
+        assert!(single_att[0].starts_with("graf-all: "));
+    }
+    #[test]
+    fn brief_filters_inbox_to_requested_envs_and_sorts_desc() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let h = dir.path();
+        let registry = orgs::providers().expect("registry");
+        orgs::create(
+            h,
+            "acme",
+            None,
+            vec!["staging".into(), "uat".into(), "prod".into()],
+            None,
+            &registry,
+        )
+        .expect("add org");
+        let data = orgs::load(h, "acme", &registry).expect("load");
+        let inbox_path = orgs::workspace(h, "acme").expect("ws").join("inbox.jsonl");
+        let ts = now();
+        append_json(
+            &inbox_path,
+            &json!({"at": ts, "watch": "w1", "environment": "staging", "title": "first"}),
+        )
+        .expect("append 1");
+        append_json(
+            &inbox_path,
+            &json!({"at": ts, "watch": "w2", "environment": "prod", "title": "skip"}),
+        )
+        .expect("append 2");
+        append_json(
+            &inbox_path,
+            &json!({"at": ts, "watch": "w3", "environment": "uat", "title": "second"}),
+        )
+        .expect("append 3");
+        let ctx = Context::from_data(data, "staging");
+        let out = brief(h, &ctx, &registry, 7, &["staging".into(), "uat".into()]).expect("brief");
+        let titles = array(&out["inbox"])
+            .iter()
+            .map(|r| text(&r["title"]).to_owned())
+            .collect::<Vec<_>>();
+        assert_eq!(titles, vec!["second", "first"]);
+    }
 }

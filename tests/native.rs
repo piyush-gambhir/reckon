@@ -834,6 +834,128 @@ fn growing_activity_logs_do_not_hit_the_state_file_size_limit() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn activity_tail_matches_a_full_forward_scan() -> Result<()> {
+    let (dir, _, ctx) = fixture()?;
+    let path = orgs::org_path(dir.path(), "acme")?.join("activity.jsonl");
+    let old = (chrono::Utc::now() - chrono::Duration::days(30)).to_rfc3339();
+    // Just outside the 7-day window.
+    let edge = (chrono::Utc::now() - chrono::Duration::hours(7 * 24 + 12)).to_rfc3339();
+    // Slightly out of order, as concurrent writers can leave it.
+    let late = (chrono::Utc::now() - chrono::Duration::hours(2)).to_rfc3339();
+    let mut content = String::new();
+    // Rows of varying length cross the 64 KiB read chunks at many offsets.
+    for i in 0..4000usize {
+        let at = if i < 500 {
+            old.clone()
+        } else if i % 7 == 0 {
+            edge.clone()
+        } else if i % 11 == 0 {
+            late.clone()
+        } else {
+            now()
+        };
+        let env = if i % 3 == 0 { "prod" } else { "staging" };
+        let event = if i % 5 == 0 { "refused" } else { "run" };
+        content.push_str(&format!(
+            "{}\n",
+            json!({"at":at,"org":"acme","environment":env,"event":event,"n":i,"pad":"x".repeat(i % 131)})
+        ));
+        if i == 2000 {
+            content.push_str("not json\n\n\r\n");
+        }
+        if i == 3000 {
+            // One valid row spanning several read chunks.
+            content.push_str(&format!(
+                "{}\n",
+                json!({"at":now(),"org":"acme","environment":"prod","event":"refused","n":"long","pad":"y".repeat(300_000)})
+            ));
+        }
+    }
+    for tail in ["", "{\"at\":\"cut off mid-append"] {
+        write(&path, format!("{content}{tail}"))?;
+        for (env, event, limit) in [
+            (None, None, 1),
+            (Some("staging"), None, 50),
+            (Some("prod"), Some("refused"), 1000),
+            (None, Some("refused"), 100000),
+        ] {
+            let since = chrono::Utc::now() - chrono::Duration::days(7);
+            let mut expected = json_lines(&path)?
+                .filter(|v| {
+                    instant(text(&v["at"])).is_ok_and(|t| t >= since)
+                        && env.is_none_or(|e| text(&v["environment"]) == e)
+                        && event.is_none_or(|e| text(&v["event"]) == e)
+                })
+                .collect::<Vec<_>>();
+            expected.reverse();
+            expected.truncate(limit);
+            assert_eq!(
+                activity::read(dir.path(), &ctx.org, 7, env, event, limit)?,
+                expected
+            );
+        }
+    }
+    write(&path, "")?;
+    assert!(activity::read(dir.path(), &ctx.org, 7, None, None, 10)?.is_empty());
+    // A row written while the clock was wrong does not hide the rows before it.
+    let row = |at: &str, n: u32| {
+        format!(
+            "{}\n",
+            json!({"at":at,"org":"acme","environment":"staging","event":"run","n":n})
+        )
+    };
+    write(
+        &path,
+        format!("{}{}{}", row(&now(), 1), row(&old, 2), row(&now(), 3)),
+    )?;
+    let rows = activity::read(dir.path(), &ctx.org, 7, None, None, 10)?;
+    assert_eq!(
+        rows.iter().map(|r| r["n"].clone()).collect::<Vec<_>>(),
+        vec![json!(3), json!(1)]
+    );
+    Ok(())
+}
+
+#[test]
+fn inbox_tail_matches_forward_scan() -> Result<()> {
+    let (dir, _, ctx) = fixture()?;
+    let path = orgs::workspace(dir.path(), &ctx.org)?.join("inbox.jsonl");
+    let old = (chrono::Utc::now() - chrono::Duration::days(30)).to_rfc3339();
+    let edge = (chrono::Utc::now() - chrono::Duration::hours(7 * 24 + 12)).to_rfc3339();
+    let late = (chrono::Utc::now() - chrono::Duration::hours(2)).to_rfc3339();
+    let mut content = String::new();
+    for i in 0..500usize {
+        let at = if i < 100 {
+            old.clone()
+        } else if i % 7 == 0 {
+            edge.clone()
+        } else if i % 11 == 0 {
+            late.clone()
+        } else {
+            now()
+        };
+        let env = if i % 2 == 0 { "staging" } else { "uat" };
+        content.push_str(&format!(
+            "{}\n",
+            json!({"at":at,"watch":"w","environment":env,"id":format!("i-{i}"),"title":"t"})
+        ));
+    }
+    write(&path, format!("{content}bad-line\n"))?;
+    let since = chrono::Utc::now() - chrono::Duration::days(7);
+    for env in [None, Some("staging"), Some("uat")] {
+        let mut expected = json_lines(&path)?
+            .filter(|v| {
+                instant(text(&v["at"])).is_ok_and(|t| t >= since)
+                    && env.is_none_or(|e| text(&v["environment"]) == e)
+            })
+            .collect::<Vec<_>>();
+        expected.reverse();
+        assert_eq!(watches::inbox(dir.path(), &ctx.org, 7, env)?, expected);
+    }
+    Ok(())
+}
+
 #[cfg(unix)]
 #[test]
 fn activity_append_refuses_hard_links_and_repairs_log_permissions() -> Result<()> {
@@ -1660,6 +1782,56 @@ fn redaction_markers_are_stable_across_secrets_and_repeated_passes() {
     assert_eq!(
         orgs::redact("before[REDACTED]after", &marker_secret),
         "[REDACTED]"
+    );
+}
+
+#[test]
+fn overlapping_secrets_never_leave_the_longer_one_exposed() {
+    // The short secret ends where the long one starts, so matching from the left
+    // would consume the long one's first byte and print the rest of it.
+    let values = process::Environment::from([
+        ("A_PASSWORD".into(), "pass=s".into()),
+        ("B_TOKEN".into(), "sk-synthetic-0123456789".into()),
+    ]);
+    let out = orgs::redact("url?pass=sk-synthetic-0123456789&x=1", &values);
+    assert!(!out.contains("k-synthetic"), "{out}");
+    assert!(!out.contains("0123456789"), "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn verify_skips_a_connection_with_a_redirected_config_folder() -> Result<()> {
+    let (dir, registry, _) = fixture()?;
+    let mut data = orgs::load(dir.path(), "acme", &registry)?;
+    data["connections"]["a-broken"] = json!({"provider":"grafana"});
+    data["connections"]["b-other"] = json!({"provider":"grafana"});
+    orgs::save(dir.path(), &data, &registry)?;
+    let config = orgs::org_path(dir.path(), "acme")?.join("config");
+    private_dir(&config)?;
+    std::os::unix::fs::symlink(dir.path(), config.join("a-broken"))?;
+    let ctx = Context::from_data(data, "staging");
+    let rows = connectors::verify(
+        dir.path(),
+        &ctx,
+        &registry,
+        &["a-broken".into(), "b-other".into()],
+    )?;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["status"], "skipped");
+    assert!(text(&rows[0]["detail"]).contains("symlinks"), "{rows:?}");
+    assert_eq!(rows[1]["detail"], "no credentials");
+    Ok(())
+}
+
+#[test]
+fn watch_output_cleaning_redacts_every_nested_string() {
+    let mut values = process::Environment::new();
+    values.insert("TOOL_API_TOKEN".into(), "tok-synthetic-1234".into());
+    values.insert("TOOL_URL".into(), "https://tool.invalid".into());
+    let data = json!({"items":[{"id":"a","note":"key tok-synthetic-1234 here","auth":"Bearer abc.def","link":"https://u:p@host.invalid/x","home":"https://tool.invalid","n":3,"ok":true,"nested":[["tok-synthetic-1234"]]}]});
+    assert_eq!(
+        watches::clean(&data, &values),
+        json!({"items":[{"id":"a","note":"key [REDACTED] here","auth":"Bearer [REDACTED]","link":"https://[REDACTED]@host.invalid/x","home":"https://tool.invalid","n":3,"ok":true,"nested":[["[REDACTED]"]]}]})
     );
 }
 
