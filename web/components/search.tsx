@@ -26,15 +26,14 @@ export default function DefaultSearchDialog(props: SharedProps) {
 
   return (
     <SearchDialog search={search} onSearchChange={setSearch} isLoading={query.isLoading} {...props}>
-      <SearchDialogOverlay className="reckon-search-overlay" />
-      <SearchDialogContent className="reckon-search-dialog" data-lenis-prevent="">
-        <SearchDialogHeader className="reckon-search-header">
-          <SearchDialogIcon className="reckon-search-icon" />
-          <SearchDialogInput className="reckon-search-input" />
-          <SearchDialogClose className="reckon-search-close" />
+      <SearchDialogOverlay />
+      <SearchDialogContent data-lenis-prevent="">
+        <SearchDialogHeader>
+          <SearchDialogIcon />
+          <SearchDialogInput />
+          <SearchDialogClose />
         </SearchDialogHeader>
         <SearchDialogList
-          className="reckon-search-results"
           items={query.data !== 'empty' ? query.data : null}
         />
       </SearchDialogContent>
