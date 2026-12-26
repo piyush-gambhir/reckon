@@ -300,8 +300,7 @@ pub fn check(provider: &str, spec: &Value, args: &[String]) -> Result<()> {
     Ok(())
 }
 fn selectors(arg: &str) -> Vec<(String, String, String)> {
-    let re = regex::Regex::new(r#"([A-Za-z_][\w.]*)\s*(=~|!~|!=|=|:)\s*"?([^",}\s)]*)"?"#)
-        .expect("constant regex");
+    let re = constant_regex!(r#"([A-Za-z_][\w.]*)\s*(=~|!~|!=|=|:)\s*"?([^",}\s)]*)"?"#);
     re.captures_iter(arg)
         .map(|c| (c[1].into(), c[2].into(), c[3].into()))
         .collect()
@@ -398,7 +397,7 @@ pub fn scope(spec: &Value, args: &[String], label: &str) -> Result<Vec<String>> 
                     .any(|(k, _, v)| keys.contains(k) && v == label)
             })
             && !args.iter().any(|a| a.contains('|'));
-        let re = regex::Regex::new(r"(?i)(?:^|[^\w-])(or|unless)(?:$|[^\w-])")?;
+        let re = constant_regex!(r"(?i)(?:^|[^\w-])(or|unless)(?:$|[^\w-])");
         ensure!(
             streamed || !args.iter().any(|a| re.is_match(a)),
             "or/unless can read past the {label} selector; for logs put it in --stream '{{env=\"{label}\"}}', which applies to the whole query"
@@ -423,8 +422,7 @@ fn ascii_host(host: &str) -> Option<String> {
         labels.push(ascii);
     }
     let ascii = labels.join(".");
-    regex::Regex::new(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$")
-        .ok()?
+    constant_regex!(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$")
         .is_match(&ascii)
         .then_some(ascii)
 }

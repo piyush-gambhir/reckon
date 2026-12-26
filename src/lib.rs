@@ -1,3 +1,11 @@
+// Compiles a constant pattern once per process instead of on every call.
+macro_rules! constant_regex {
+    ($pattern:literal) => {{
+        static PATTERN: std::sync::LazyLock<regex::Regex> =
+            std::sync::LazyLock::new(|| regex::Regex::new($pattern).expect("constant regex"));
+        &*PATTERN
+    }};
+}
 pub mod actions;
 pub mod activity;
 pub mod assets;

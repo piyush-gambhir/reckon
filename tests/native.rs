@@ -1661,6 +1661,31 @@ fn redaction_markers_are_stable_across_secrets_and_repeated_passes() {
         orgs::redact("before[REDACTED]after", &marker_secret),
         "[REDACTED]"
     );
+    // Overlapping secrets and existing markers must match longest/leftmost-first
+    // without touching text inside an earlier "[REDACTED]" marker.
+    let many = process::Environment::from([
+        ("A_TOKEN".into(), "secret-alpha-1111".into()),
+        ("B_TOKEN".into(), "secret-beta-2222".into()),
+        ("C_TOKEN".into(), "secret-alpha-1111-long".into()),
+        ("D_TOKEN".into(), "REDACT".into()),
+    ]);
+    let mixed = "x [REDACTED] secret-alpha-1111-long secret-beta-2222 REDACT secret-alpha-1111 y";
+    assert_eq!(
+        orgs::redact(mixed, &many),
+        "x [REDACTED] [REDACTED] [REDACTED] [REDACTED] [REDACTED] y"
+    );
+}
+
+#[test]
+fn watch_output_cleaning_redacts_every_nested_string() {
+    let mut values = process::Environment::new();
+    values.insert("TOOL_API_TOKEN".into(), "tok-synthetic-1234".into());
+    values.insert("TOOL_URL".into(), "https://tool.invalid".into());
+    let data = json!({"items":[{"id":"a","note":"key tok-synthetic-1234 here","auth":"Bearer abc.def","link":"https://u:p@host.invalid/x","home":"https://tool.invalid","n":3,"ok":true,"nested":[["tok-synthetic-1234"]]}]});
+    assert_eq!(
+        watches::clean(&data, &values),
+        json!({"items":[{"id":"a","note":"key [REDACTED] here","auth":"Bearer [REDACTED]","link":"https://[REDACTED]@host.invalid/x","home":"https://tool.invalid","n":3,"ok":true,"nested":[["[REDACTED]"]]}]})
+    );
 }
 
 #[test]
