@@ -658,7 +658,7 @@ fn connection(h: &Path, ctx: &Context, target: &str, registry: &Registry) -> Res
 }
 fn check_key(key: &str, spec: &Value) -> Result<()> {
     ensure!(
-        regex::Regex::new(r"^[A-Za-z_][A-Za-z0-9_]*$")?.is_match(key)
+        constant_regex!(r"^[A-Za-z_][A-Za-z0-9_]*$").is_match(key)
             && strings(&spec["prefixes"])
                 .iter()
                 .any(|p| key.starts_with(p)),
@@ -696,7 +696,7 @@ fn replace_settings(conn: &Connection, updates: &Environment) -> Result<()> {
     );
     let mut lines = vec![];
     let mut seen = BTreeSet::new();
-    let regex = regex::Regex::new(r"^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$")?;
+    let regex = constant_regex!(r"^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$");
     for line in std::str::from_utf8(&conn.raw)?.lines() {
         if let Some(c) = regex.captures(line.trim())
             && let Some(value) = updates.get(&c[1])

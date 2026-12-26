@@ -119,16 +119,19 @@ pub fn remove(h: &Path, org: &str, name: &str) -> Result<Value> {
     Ok(json!({"org":org,"removed":name}))
 }
 pub fn clean(data: &Value, values: &impl orgs::Redactable) -> Value {
-    match data {
-        Value::Object(o) => Value::Object(
-            o.iter()
-                .map(|(k, v)| (k.clone(), clean(v, values)))
-                .collect(),
-        ),
-        Value::Array(a) => json!(a.iter().map(|v| clean(v, values)).collect::<Vec<_>>()),
-        Value::String(s) => json!(orgs::redact(s, values)),
-        _ => data.clone(),
+    fn walk(data: &Value, redactor: &orgs::Redactor) -> Value {
+        match data {
+            Value::Object(o) => Value::Object(
+                o.iter()
+                    .map(|(k, v)| (k.clone(), walk(v, redactor)))
+                    .collect(),
+            ),
+            Value::Array(a) => json!(a.iter().map(|v| walk(v, redactor)).collect::<Vec<_>>()),
+            Value::String(s) => json!(redactor.apply(s)),
+            _ => data.clone(),
+        }
     }
+    walk(data, &orgs::Redactor::new(values))
 }
 fn scalar(v: &Value) -> String {
     v.as_str()

@@ -30,7 +30,7 @@ pub fn window(start: &str, end: &str) -> Result<Value> {
 pub fn identifier(value: &str) -> Result<&str> {
     ensure!(
         !value.contains("..")
-            && regex::Regex::new(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,119}$")?.is_match(value),
+            && constant_regex!(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,119}$").is_match(value),
         "invalid identifier"
     );
     Ok(value)

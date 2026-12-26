@@ -722,7 +722,7 @@ pub fn secrets(h: &Path, org: &str, conn: &str, spec: &Value) -> Result<process:
         );
     }
     let mut values = process::Environment::new();
-    let regex = regex::Regex::new(r"^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$")?;
+    let regex = constant_regex!(r"^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$");
     for (number, raw) in String::from_utf8(read_bytes(&path, 65536)?)?
         .lines()
         .enumerate()
@@ -843,15 +843,17 @@ pub fn references(h: &Path, values: &process::Environment) -> Result<ResolvedSet
     })
 }
 pub fn secret_key(key: &str) -> bool {
-    regex::Regex::new(r"(?i)TOKEN|PASSWORD|SECRET|PASS$|_PWD$|API_KEY|APIKEY|COOKIE|CREDENTIALS|PRIVATE_KEY|_URI$")
-        .expect("constant regex").is_match(key)
+    constant_regex!(
+        r"(?i)TOKEN|PASSWORD|SECRET|PASS$|_PWD$|API_KEY|APIKEY|COOKIE|CREDENTIALS|PRIVATE_KEY|_URI$"
+    )
+    .is_match(key)
 }
 pub fn placeholder(value: &str) -> bool {
     value.is_empty()
-        || regex::Regex::new(
-            r"(?i)replace_me|example\.com|\.example\.|@example|xxxx|changeme|your-|^<.*>$",
+        || constant_regex!(
+            r"(?i)replace_me|example\.com|\.example\.|@example|xxxx|changeme|your-|^<.*>$"
         )
-        .is_ok_and(|r| r.is_match(value))
+        .is_match(value)
 }
 pub fn configured(
     h: &Path,
@@ -1011,25 +1013,42 @@ fn redaction_secrets(values: &impl Redactable) -> Vec<String> {
     secrets
 }
 pub fn redact(content: &str, values: &impl Redactable) -> String {
-    let mut out = content.to_owned();
-    for secret in redaction_secrets(values) {
-        if secret.contains("[REDACTED]") {
-            out = out.replace(&secret, "[REDACTED]");
-            continue;
+    Redactor::new(values).apply(content)
+}
+/// The secret list for one set of values, built once and applied to many strings.
+pub struct Redactor {
+    secrets: Vec<String>,
+}
+impl Redactor {
+    pub fn new(values: &impl Redactable) -> Self {
+        Self {
+            secrets: redaction_secrets(values),
         }
-        // Do not match a secret inside a marker from an earlier pass.
-        out = out
-            .split("[REDACTED]")
-            .map(|part| part.replace(&secret, "[REDACTED]"))
-            .collect::<Vec<_>>()
-            .join("[REDACTED]");
     }
-    let uri = regex::Regex::new(r"(://)[^\s/@:]*:[^\s/@]+@").expect("constant regex");
-    out = uri.replace_all(&out, "${1}[REDACTED]@").into_owned();
-    regex::Regex::new(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+")
-        .expect("constant regex")
-        .replace_all(&out, "${1}[REDACTED]")
-        .into_owned()
+    pub fn apply(&self, content: &str) -> String {
+        let mut out = content.to_owned();
+        for secret in &self.secrets {
+            // Absent secrets leave the text unchanged; skip the copy.
+            if !out.contains(secret.as_str()) {
+                continue;
+            }
+            if secret.contains("[REDACTED]") {
+                out = out.replace(secret.as_str(), "[REDACTED]");
+                continue;
+            }
+            // Do not match a secret inside a marker from an earlier pass.
+            out = out
+                .split("[REDACTED]")
+                .map(|part| part.replace(secret.as_str(), "[REDACTED]"))
+                .collect::<Vec<_>>()
+                .join("[REDACTED]");
+        }
+        let uri = constant_regex!(r"(://)[^\s/@:]*:[^\s/@]+@");
+        out = uri.replace_all(&out, "${1}[REDACTED]@").into_owned();
+        constant_regex!(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+")
+            .replace_all(&out, "${1}[REDACTED]")
+            .into_owned()
+    }
 }
 // Find a possibly cut-off secret at the byte boundary, including partial UTF-8.
 // Prefix fallback keeps repeated-byte secrets linear rather than quadratic.
