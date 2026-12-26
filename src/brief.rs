@@ -110,16 +110,45 @@ pub fn brief(
             unknown.push(row);
         }
     }
+    let connections = object(&ctx.data["connections"]);
+    let mut which_cache = std::collections::HashMap::<String, bool>::new();
+    let mut state_by_conn = BTreeMap::<String, String>::new();
+    for (name, conn) in &connections {
+        if !envs.iter().any(|env| orgs::applies(conn, env)) {
+            continue;
+        }
+        let spec = &registry[text(&conn["provider"])];
+        let state = match orgs::configured(h, &ctx.org, name, spec, None) {
+            Ok(ready) => {
+                let binary = text(&spec["binary"]);
+                let installed = *which_cache
+                    .entry(binary.to_owned())
+                    .or_insert_with(|| which(binary).is_some());
+                if !installed {
+                    "no_cli"
+                } else if ready {
+                    "ready"
+                } else {
+                    "no_credentials"
+                }
+                .to_owned()
+            }
+            Err(e) => format!("invalid: {e}"),
+        };
+        state_by_conn.insert(name.clone(), state);
+    }
     for env in &envs {
-        let scoped = Context::from_data(ctx.data.clone(), env);
         let prefix = if envs.len() > 1 {
             format!("[{env}] ")
         } else {
             String::new()
         };
-        for r in orgs::describe(h, &scoped, registry) {
-            if truth(&r["applies"]) && text(&r["state"]) != "ready" {
-                let message = format!("{prefix}{}: {}", text(&r["connection"]), text(&r["state"]));
+        for (name, conn) in &connections {
+            if orgs::applies(conn, env)
+                && let Some(state) = state_by_conn.get(name)
+                && state != "ready"
+            {
+                let message = format!("{prefix}{name}: {state}");
                 if !attention.contains(&message) {
                     attention.push(message);
                 }
@@ -357,4 +386,39 @@ pub fn render_all(result: &Value) -> String {
         lines.push(String::new());
     }
     lines.join("\n")
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn hoisted_attention_matches_env_scope_and_order() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let h = dir.path();
+        let registry = orgs::providers().expect("registry");
+        orgs::create(
+            h,
+            "acme",
+            None,
+            vec!["staging".into(), "prod".into()],
+            None,
+            &registry,
+        )
+        .expect("add org");
+        let mut data = orgs::load(h, "acme", &registry).expect("load");
+        data["connections"]["graf-all"] = json!({"provider": "grafana"});
+        data["connections"]["graf-prod"] = json!({"provider": "grafana", "env": "prod"});
+        orgs::save(h, &data, &registry).expect("save");
+        let ctx = Context::from_data(data, "staging");
+        let envs = vec!["staging".into(), "prod".into()];
+        let out = brief(h, &ctx, &registry, 7, &envs).expect("brief");
+        let attention = strings(&out["connections_needing_attention"]);
+        assert_eq!(attention.len(), 3);
+        assert!(attention[0].starts_with("[staging] graf-all: "));
+        assert!(attention[1].starts_with("[prod] graf-all: "));
+        assert!(attention[2].starts_with("[prod] graf-prod: "));
+        let single = brief(h, &ctx, &registry, 7, &["staging".into()]).expect("single");
+        let single_att = strings(&single["connections_needing_attention"]);
+        assert_eq!(single_att.len(), 1);
+        assert!(single_att[0].starts_with("graf-all: "));
+    }
 }
