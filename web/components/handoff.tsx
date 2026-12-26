@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { handoffMessage } from '@/lib/agent-setup';
 
-/** The message that gets an agent to set the tool up by itself. */
-export function Handoff() {
+/** Copies the message that gets an agent to set the tool up by itself. */
+export function HandoffButton() {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -15,29 +15,33 @@ export function Handoff() {
   }, [copied]);
 
   return (
-    <div className="rounded-2xl bg-page p-5 text-ink sm:p-6">
-      <p className="text-sm text-soft">Send this to your coding agent</p>
-      <p className="mt-2 text-[1.0625rem] leading-relaxed [overflow-wrap:anywhere]">
-        {handoffMessage}
-      </p>
-      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
-        <button
-          type="button"
-          onClick={() => {
-            navigator.clipboard.writeText(handoffMessage).then(
-              () => setCopied(true),
-              () => setCopied(false),
-            );
-          }}
-          className="inline-flex h-11 items-center gap-2.5 rounded-lg bg-ink px-4 font-medium text-page hover:bg-[color-mix(in_oklab,var(--ink)_86%,var(--page))]"
-        >
-          {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-          <span aria-live="polite">{copied ? 'Copied' : 'Copy message'}</span>
-        </button>
-        <a href="#setup" className="text-link text-[0.9375rem]">
-          Set it up yourself
-        </a>
+    <button
+      type="button"
+      onClick={() => {
+        navigator.clipboard.writeText(handoffMessage).then(
+          () => setCopied(true),
+          () => setCopied(false),
+        );
+      }}
+      className="inline-flex h-12 items-center gap-2.5 rounded-full bg-ink px-6 font-medium text-page hover:bg-white"
+    >
+      {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+      <span aria-live="polite">{copied ? 'Copied, now paste it' : 'Copy setup message'}</span>
+    </button>
+  );
+}
+
+/** The same message, shown in full. */
+export function Handoff() {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-12 gap-y-5 rounded-2xl bg-raised p-6 sm:p-8">
+      <div className="max-w-[42rem]">
+        <h3 className="text-lg font-semibold">Let your agent do it</h3>
+        <p className="mt-2 text-[1.0625rem] leading-relaxed text-soft [overflow-wrap:anywhere]">
+          {handoffMessage}
+        </p>
       </div>
+      <HandoffButton />
     </div>
   );
 }

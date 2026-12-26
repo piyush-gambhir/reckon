@@ -95,7 +95,7 @@ export function AgentStage() {
       <noscript>
         <style>{'.await{opacity:1!important}'}</style>
       </noscript>
-      <div className="flex items-stretch border-b border-line">
+      <div className="flex items-stretch">
         <div
           role="tablist"
           aria-label="Where to open the agent"
@@ -134,7 +134,7 @@ export function AgentStage() {
           type="button"
           onClick={togglePlaying}
           aria-label={playing ? 'Pause the demo' : 'Play the demo'}
-          className="grid w-12 shrink-0 place-items-center border-l border-line text-soft -outline-offset-2 hover:bg-raised hover:text-ink sm:w-14"
+          className="grid w-12 shrink-0 place-items-center text-soft -outline-offset-2 hover:bg-raised hover:text-ink sm:w-14"
         >
           {playing ? <Pause className="size-4" /> : <Play className="size-4" />}
         </button>

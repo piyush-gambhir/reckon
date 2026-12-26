@@ -12,6 +12,7 @@ export function baseOptions(): BaseLayoutProps {
         </span>
       ),
     },
+    themeSwitch: { enabled: false },
     githubUrl: `https://github.com/${gitConfig.user}/${gitConfig.repo}`,
   };
 }

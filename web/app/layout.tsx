@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import '@fontsource-variable/instrument-sans';
 import '@fontsource-variable/jetbrains-mono';
 import type { CSSProperties } from 'react';
@@ -46,12 +46,15 @@ export const metadata: Metadata = {
   },
 };
 
+export const viewport: Viewport = { colorScheme: 'dark', themeColor: '#0e0f10' };
+
 export default function Layout({ children }: LayoutProps<'/'>) {
   const rootStyle = { '--site-accent': site.accent } as CSSProperties;
 
   return (
     <html
       lang="en"
+      className="dark"
       style={rootStyle}
       suppressHydrationWarning
     >

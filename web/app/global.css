@@ -7,6 +7,7 @@
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
   --color-page: var(--page);
   --color-raised: var(--raised);
+  --color-lifted: var(--lifted);
   --color-ink: var(--ink);
   --color-soft: var(--soft);
   --color-line: var(--line);
@@ -16,54 +17,38 @@
 }
 
 :root {
-  --page: #ffffff;
-  --raised: #f6f6f4;
-  --ink: #17181a;
-  --soft: #5c5f63;
-  --line: #e4e4e1;
-  --tint: color-mix(in oklab, var(--site-accent) 30%, white);
-  --tint-ink: color-mix(in oklab, var(--site-accent) 32%, #101214);
-  --brand: color-mix(in oklab, var(--site-accent) 62%, black);
+  --page: #0e0f10;
+  --raised: #191b1d;
+  --lifted: #25282b;
+  --ink: #f1f1ef;
+  --soft: #a4a7ab;
+  --line: transparent;
+  --tint: color-mix(in oklab, var(--site-accent) 24%, #111213);
+  --tint-ink: color-mix(in oklab, var(--site-accent) 30%, white);
+  --brand: var(--site-accent);
 
   --color-fd-background: var(--page);
   --color-fd-foreground: var(--ink);
   --color-fd-muted: var(--raised);
   --color-fd-muted-foreground: var(--soft);
-  --color-fd-popover: var(--page);
+  --color-fd-popover: var(--raised);
   --color-fd-popover-foreground: var(--ink);
   --color-fd-card: var(--raised);
   --color-fd-card-foreground: var(--ink);
   --color-fd-border: var(--line);
   --color-fd-primary: var(--brand);
-  --color-fd-primary-foreground: #ffffff;
+  --color-fd-primary-foreground: #111213;
   --color-fd-secondary: var(--raised);
   --color-fd-secondary-foreground: var(--ink);
-  --color-fd-accent: color-mix(in oklab, var(--ink) 6%, transparent);
+  --color-fd-accent: color-mix(in oklab, var(--ink) 8%, transparent);
   --color-fd-accent-foreground: var(--ink);
   --color-fd-ring: var(--brand);
 }
 
-.dark {
-  --page: #111213;
-  --raised: #1a1b1d;
-  --ink: #f1f1ef;
-  --soft: #a4a7ab;
-  --line: #2b2d30;
-  --tint: color-mix(in oklab, var(--site-accent) 24%, #111213);
-  --tint-ink: color-mix(in oklab, var(--site-accent) 30%, white);
-  --brand: var(--site-accent);
-
-  --color-fd-primary-foreground: #111213;
-}
-
 @layer base {
   html {
-    color-scheme: light;
-    scroll-padding-top: calc(4rem - 1px);
-  }
-
-  html.dark {
     color-scheme: dark;
+    scroll-padding-top: 4rem;
   }
 
   body {
@@ -118,12 +103,10 @@
     text-decoration-color: currentColor;
   }
 
-  /* The terminal keeps one dark surface in both themes. */
   .terminal {
     --term-dim: #8d939b;
     background: #17191c;
     color: #e6e8ea;
-    color-scheme: dark;
   }
 
   .terminal :focus-visible {
@@ -207,15 +190,17 @@
   }
 
   .legal-contact-grid {
-    border-top: 1px solid var(--line);
+    display: grid;
+    gap: 0.5rem;
     margin-block: 0.5rem;
   }
 
   .legal-contact-card {
     display: grid;
     gap: 0.25rem;
-    padding-block: 1.25rem;
-    border-bottom: 1px solid var(--line);
+    padding: 1.25rem;
+    border-radius: 0.75rem;
+    background: var(--raised);
   }
 
   .legal-contact-card h2 {
@@ -229,36 +214,146 @@ figure.shiki > div:first-child:has(button) + div {
   margin-right: 2.5rem;
 }
 
-/* The home page opens on the tool's own colour. */
+/* Docs without lines: shades tell panels apart. */
+#nd-page figure.shiki {
+  background: var(--raised);
+}
+
+#nd-sidebar button[data-search-full] {
+  background: var(--lifted);
+}
+
+#nd-page table {
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  background: var(--raised);
+}
+
+#nd-page th {
+  background: var(--lifted);
+}
+
+#nd-page tbody tr:nth-child(even) td {
+  background: color-mix(in oklab, var(--lifted) 40%, transparent);
+}
+
+/* The first screen: a slow glow in the tool's own colour, up under the header. */
 .hero {
-  --hero: color-mix(in oklab, var(--site-accent) 62%, white);
-  --hero-soft: color-mix(in oklab, var(--site-accent) 22%, #14161a);
-  background: var(--hero);
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  margin-top: -4rem;
+  padding-top: 4rem;
+}
+
+.hero::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -10% -10% 0;
+  background:
+    radial-gradient(40% 46% at 22% 34%, oklch(0.62 0.19 152 / 0.75), transparent),
+    radial-gradient(46% 40% at 80% 20%, oklch(0.58 0.12 200 / 0.65), transparent),
+    radial-gradient(60% 40% at 55% 66%, oklch(0.55 0.16 155 / 0.6), transparent);
+  mask-image: linear-gradient(#000 55%, transparent 96%);
+  opacity: 0.8;
+  animation: glow 24s ease-in-out infinite alternate;
+}
+
+@keyframes glow {
+  from {
+    transform: translateX(-4%) scale(1.02);
+  }
+  to {
+    transform: translateX(4%) scale(1.14);
+  }
+}
+
+/* Cards spread over the bottom of the hero. They pass behind the words. */
+.hero-copy {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.hero-copy :is(a, button) {
+  pointer-events: auto;
+}
+
+.fan {
+  --card: clamp(11rem, 21.5vw, 21rem);
+  --ratio: 1.36;
+  container-type: inline-size;
+  position: relative;
+  height: calc(var(--card) * var(--ratio) * 1.02);
+}
+
+.fan-card {
+  container-type: inline-size;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: var(--card);
+  height: calc(var(--card) * var(--ratio));
+  overflow: hidden;
+  border-radius: 1rem;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  box-shadow: 0 1.5rem 3.5rem -0.75rem rgb(0 0 0 / 0.6);
+  transform: translate(calc(-50% + var(--x) * 100cqw), calc(var(--y) * var(--card) * var(--ratio)))
+    rotate(var(--turn));
+}
+
+.fan-card:active {
+  cursor: grabbing;
+}
+
+.fan-card > * {
+  pointer-events: none;
+}
+
+@media (max-width: 639px) {
+  .fan {
+    --card: 43vw;
+    height: calc(var(--card) * var(--ratio) * 1.72);
+  }
+
+  .fan-card {
+    border-radius: 0.75rem;
+    transform: translate(
+        calc(-50% + var(--tall-x) * 100cqw),
+        calc(var(--tall-y) * var(--card) * var(--ratio))
+      )
+      rotate(var(--tall-turn));
+  }
+}
+
+/* What is printed on a card. One em is a twentieth of its width. */
+.slip {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 1.5em;
+  font-size: 5cqw;
+  line-height: 1.35;
   color: #14161a;
 }
 
-.dark .hero {
-  --hero: color-mix(in oklab, var(--site-accent) 34%, #111213);
-  --hero-soft: color-mix(in oklab, var(--site-accent) 22%, white);
-  color: #ffffff;
+.slip-title {
+  font-size: 2.1em;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.045em;
 }
 
-.hero .site-header {
-  position: static;
-  border-color: transparent;
-  background: transparent;
-}
-
-.hero .site-header :is(a, button) {
-  color: inherit;
-}
-
-.hero .site-header :is(nav a, button):hover {
-  background: color-mix(in oklab, currentColor 10%, transparent);
-}
-
-.hero :focus-visible {
-  outline-color: currentColor;
+.slip-mono {
+  font-family: var(--font-mono);
+  font-size: 0.78em;
+  line-height: 1.5;
 }
 
 /* Each word of the headline rises into place. */
@@ -276,15 +371,12 @@ figure.shiki > div:first-child:has(button) + div {
 }
 
 .stage {
-  --good: #1f9d63;
-  --bad: #e5583f;
-  box-shadow: 0 24px 60px -30px rgb(0 0 0 / 0.45);
-  animation: stage-in 900ms 120ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
-}
-
-.dark .stage {
+  --page: #191b1d;
+  --raised: #282b2f;
   --good: #46c98b;
   --bad: #ff7a62;
+  box-shadow: 0 24px 60px -30px rgb(0 0 0 / 0.45);
+  animation: stage-in 900ms 120ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
 }
 
 .stage-bar {
@@ -301,7 +393,7 @@ figure.shiki > div:first-child:has(button) + div {
 }
 
 .stage .terminal {
-  border-radius: 0;
+  background: #131517;
 }
 
 .await {
@@ -483,11 +575,6 @@ figure.shiki > div:first-child:has(button) + div {
 
 /* Links to the sister tools, each in its own colour. */
 .sister {
-  background: color-mix(in oklab, var(--sister) 62%, white);
-  color: #14161a;
-}
-
-.dark .sister {
   background: color-mix(in oklab, var(--sister) 34%, #111213);
   color: #ffffff;
 }
@@ -585,6 +672,7 @@ figure.shiki > div:first-child:has(button) + div {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .hero::before,
   .rise > span,
   .stage,
   .stage-bar-on,

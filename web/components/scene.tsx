@@ -53,7 +53,7 @@ export function Scene({ session, step }: SceneProps) {
           {org}
         </Text>
       ))}
-      <rect x="6" y="140" width="124" height="96" rx="16" fill="#17191c" />
+      <rect x="6" y="140" width="124" height="96" rx="16" fill="#0e0f10" />
       <path d="M52 168 66 180 52 192M72 194H86" fill="none" stroke="var(--site-accent)" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
       <text x="68" y="220" fontSize="13" fontFamily="var(--font-mono)" textAnchor="middle" fill="#ffffff">
         {sessions[session].ask}

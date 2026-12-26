@@ -1,9 +1,11 @@
 import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';
 import { AgentStage } from '@/components/agent-stage';
+import { CardFan } from '@/components/card-fan';
 import { CommandLine } from '@/components/command-line';
 import { Gate } from '@/components/gate';
-import { Handoff } from '@/components/handoff';
+import { Handoff, HandoffButton } from '@/components/handoff';
+import { heroCards } from '@/components/hero-cards';
 import { Mark } from '@/components/mark';
 import { Output } from '@/components/output';
 import { SiteFooter } from '@/components/site-footer';
@@ -159,42 +161,51 @@ export default function HomePage() {
           __html: JSON.stringify(structuredData).replace(/</g, '\\u003c'),
         }}
       />
+      <SiteHeader overHero />
       <main className="flex-1">
-        <div className="hero">
-          <SiteHeader />
-          <div className="wrap grid gap-x-16 gap-y-9 pb-12 pt-12 sm:pt-16 lg:grid-cols-[1.35fr_1fr] lg:pb-14">
-            <div>
-              <h1 className="max-w-[14ch] text-[3.25rem] font-semibold leading-[0.98] tracking-[-0.045em] sm:text-7xl lg:text-[5.25rem]">
-                {site.tagline.split(' ').map((word, index) => (
-                  <span key={word}>
-                    <span className="rise">
-                      <span style={{ animationDelay: `${index * 60}ms` }}>{word}</span>
-                    </span>{' '}
-                  </span>
-                ))}
-              </h1>
-              <p className="mt-6 max-w-[34rem] text-xl leading-relaxed">{site.description}</p>
-            </div>
-            <div className="lg:self-end">
-              <Handoff />
-              <p className="mt-3 text-sm leading-relaxed">
-                Any agent can set it up. Reckon then opens Claude Code or Codex.
-              </p>
-            </div>
-          </div>
-
-          <div className="wrap pb-14 sm:pb-20">
-            <AgentStage />
-            <p className="mt-4 text-sm leading-relaxed">
-              Real output from Reckon, with two made-up companies. Reading this as an agent?
-              Start with{' '}
-              <a href={`${siteUrl}/llms.txt`} className="font-mono underline underline-offset-4">
-                llms.txt
-              </a>
-              .
+        <section className="hero">
+          <div className="hero-copy wrap flex flex-col items-center pt-14 text-center sm:pt-16">
+            <h1 className="max-w-[21ch] text-balance text-[clamp(2.5rem,5.4vw,4.25rem)] font-semibold leading-[1.02] tracking-[-0.045em]">
+              {site.tagline.split(' ').map((word, index) => (
+                <span key={word}>
+                  <span className="rise">
+                    <span style={{ animationDelay: `${index * 60}ms` }}>{word}</span>
+                  </span>{' '}
+                </span>
+              ))}
+            </h1>
+            <p className="mt-5 max-w-[38rem] text-pretty text-lg leading-relaxed text-[#c9ccd0]">
+              {site.description}
             </p>
+            <div className="mt-8 flex flex-wrap justify-center gap-3">
+              <HandoffButton />
+              <a
+                href="#setup"
+                className="inline-flex h-12 items-center rounded-full bg-white/12 px-6 font-medium hover:bg-white/18"
+              >
+                Set it up yourself
+              </a>
+            </div>
           </div>
-        </div>
+          <div className="mt-12 sm:mt-14">
+            <CardFan cards={heroCards} />
+          </div>
+        </section>
+
+        <Section
+          title="One place at a time"
+          intro="Open the agent somewhere else and different tools answer. Pick a place to see what works there and what is refused."
+        >
+          <AgentStage />
+          <p className="mt-4 text-sm leading-relaxed text-soft">
+            Real output from Reckon, with two made-up companies. Reading this as an agent? Start
+            with{' '}
+            <a href={`${siteUrl}/llms.txt`} className="text-link font-mono">
+              llms.txt
+            </a>
+            .
+          </p>
+        </Section>
 
         <Section
           title="Made for agents first"
@@ -211,7 +222,7 @@ export default function HomePage() {
           <Facts items={gets} />
         </Section>
 
-        <section className="mt-24 bg-[#17191c] py-20 text-white sm:mt-32 sm:py-28">
+        <section className="mt-24 bg-raised py-20 text-white sm:mt-32 sm:py-28">
           <div className="wrap">
             <h2 className="max-w-[18ch] text-balance text-4xl font-semibold leading-[1.05] tracking-[-0.035em] sm:text-6xl">
               It can ask. Only you can approve.
@@ -250,11 +261,11 @@ export default function HomePage() {
             </>
           }
         >
-          <ul className="border-b border-line">
+          <ul className="grid gap-2">
             {tools.map(({ area, names, href }) => (
               <li
                 key={area}
-                className="grid gap-x-10 gap-y-1 border-t border-line py-5 md:grid-cols-[14rem_1fr] md:items-baseline"
+                className="grid gap-x-10 gap-y-1 rounded-xl bg-raised px-5 py-4 sm:px-6 md:grid-cols-[14rem_1fr] md:items-baseline"
               >
                 <Link href={href} className="text-link justify-self-start text-soft">
                   {area}
@@ -272,7 +283,7 @@ export default function HomePage() {
           title="Set it up"
           intro={
             <>
-              Four commands from start to finish. The{' '}
+              Hand it to your agent, or run four commands yourself. The{' '}
               <Link href="/docs/quickstart" className="text-link">
                 quick start
               </Link>{' '}
@@ -280,7 +291,8 @@ export default function HomePage() {
             </>
           }
         >
-          <ol className="grid gap-x-16 gap-y-10 md:grid-cols-2">
+          <Handoff />
+          <ol className="mt-12 grid gap-x-16 gap-y-10 md:grid-cols-2">
             {steps.map(({ title, body, command }, index) => (
               <li key={title} className="flex flex-col">
                 <h3 className="text-lg font-semibold">
@@ -324,9 +336,9 @@ export default function HomePage() {
 
 function Facts({ items }: { items: { title: string; body: string; command: string }[] }) {
   return (
-    <dl className="grid gap-x-16 md:grid-cols-2">
+    <dl className="grid gap-3 md:grid-cols-2">
       {items.map(({ title, body, command }) => (
-        <div key={title} className="border-t border-line py-6">
+        <div key={title} className="rounded-2xl bg-raised p-6">
           <dt className="text-lg font-semibold">{title}</dt>
           <dd className="mt-1 leading-relaxed text-soft">
             {body}
@@ -363,7 +375,7 @@ function Terminal({
           </pre>
         ))}
         {note ? (
-          <p className="mt-6 border-t border-white/10 pt-5 font-sans text-[0.9375rem] leading-relaxed text-[#a4a9b0]">
+          <p className="mt-6 font-sans text-[0.9375rem] leading-relaxed text-[#a4a9b0]">
             For production you type the company’s name, so a stray Enter can’t change
             anything.
           </p>
