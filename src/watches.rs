@@ -249,13 +249,20 @@ fn poll(h: &Path, ctx: &Context, name: &str, watch: &Value, registry: &Registry)
         fresh.push(json!({"id":actions::printable(&id).chars().take(200).collect::<String>(),"title":actions::printable(&if title.is_null(){id}else{scalar(title)}.replace('\n'," ")).chars().take(200).collect::<String>()}));
     }
     if !baseline && !fresh.is_empty() {
+        use std::io::Write;
         let p = local_path(&orgs::workspace(h, &ctx.org)?, "inbox.jsonl")?;
+        let at = now();
+        let mut bytes = Vec::new();
         for item in &fresh {
-            append_json(
-                &p,
-                &json!({"at":now(),"watch":name,"environment":ctx.env,"connection":connection,"id":item["id"],"title":item["title"]}),
+            serde_json::to_writer(
+                &mut bytes,
+                &json!({"at":&at,"watch":name,"environment":ctx.env,"connection":connection,"id":item["id"],"title":item["title"]}),
             )?;
+            bytes.push(b'\n');
         }
+        let mut file = append_file(&p)?;
+        file.lock()?;
+        file.write_all(&bytes)?;
     }
     write_json(
         &state_path,
@@ -270,18 +277,28 @@ pub fn run(h: &Path, org: &str, registry: &Registry, names: &[String]) -> Result
     for n in names {
         ensure!(watches.get(n).is_some(), "unknown watch: {n}");
     }
+    let mut contexts = std::collections::HashMap::<String, Context>::new();
     let mut rows = vec![];
     for (name, watch) in object(&watches) {
         if !names.is_empty() && !names.contains(&name) {
             continue;
         }
+        let env = text(&watch["environment"]);
+        let ctx = if let Some(ctx) = contexts.get(env) {
+            Ok(ctx.clone())
+        } else {
+            orgs::context(h, Some(org), Some(env), registry).map(|mut ctx| {
+                ctx.link = Value::Null;
+                contexts.insert(env.to_owned(), ctx.clone());
+                ctx
+            })
+        };
         let row = (|| -> Result<Value> {
-            let mut ctx = orgs::context(h, Some(org), Some(text(&watch["environment"])), registry)?;
-            ctx.link = Value::Null;
-            let row = poll(h, &ctx, &name, &watch, registry)?;
+            let ctx = ctx.as_ref().map_err(|e| anyhow!("{e}"))?;
+            let row = poll(h, ctx, &name, &watch, registry)?;
             activity::record(
                 h,
-                &ctx,
+                ctx,
                 "watch",
                 json!({"target":name,"status":row["status"],"new":row["new"]}),
             );
@@ -290,12 +307,10 @@ pub fn run(h: &Path, org: &str, registry: &Registry, names: &[String]) -> Result
         rows.push(match row {
             Ok(v) => v,
             Err(e) => {
-                if let Ok(ctx) =
-                    orgs::context(h, Some(org), Some(text(&watch["environment"])), registry)
-                {
+                if let Ok(ctx) = &ctx {
                     activity::record(
                         h,
-                        &ctx,
+                        ctx,
                         "watch",
                         json!({"target":name,"status":"error","detail":e.to_string()}),
                     );
@@ -321,4 +336,75 @@ pub fn inbox(h: &Path, org: &str, days: i64, env: Option<&str>) -> Result<Vec<Va
         .into_iter()
         .rev()
         .collect())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn poll_batches_inbox_appends_and_run_reuses_context() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let h = dir.path();
+        let mut registry = orgs::providers().expect("registry");
+        #[cfg(windows)]
+        let fake = dir.path().join("fake-cli.cmd");
+        #[cfg(not(windows))]
+        let fake = dir.path().join("fake-cli.sh");
+        let items_file = dir.path().join("items.json");
+        write(
+            &items_file,
+            r#"[{"id":"1","title":"one"},{"id":"2","title":"two"},{"id":"3","title":"three"}]"#,
+        )
+        .expect("items file");
+        #[cfg(windows)]
+        write(
+            &fake,
+            format!("@echo off\r\ntype \"{}\"\r\n", items_file.display()),
+        )
+        .expect("fake script");
+        #[cfg(not(windows))]
+        write(
+            &fake,
+            format!("#!/bin/sh\ncat '{}'\n", items_file.display()),
+        )
+        .expect("fake script");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o700)).expect("chmod");
+        }
+        let mut stripe = registry["stripe"].clone();
+        stripe["binary"] = json!(fake.to_string_lossy());
+        registry.insert("stripe".into(), stripe);
+        orgs::create(h, "acme", None, vec!["staging".into()], None, &registry).expect("add org");
+        let mut data = orgs::load(h, "acme", &registry).expect("load");
+        data["connections"]["stripe"] = json!({"provider": "stripe", "env": "staging"});
+        orgs::save(h, &data, &registry).expect("save");
+        write(
+            &orgs::secrets_path(h, "acme", "stripe").expect("secrets"),
+            "STRIPE_API_KEY=sk_test_fixture\n",
+        )
+        .expect("write secrets");
+        let ctx = Context::from_data(data, "staging");
+        let opts = WatchOptions {
+            target: "stripe",
+            args: &["disputes".into(), "list".into()],
+            items: "",
+            key: "id",
+            title: Some("title"),
+            production: false,
+        };
+        add(h, &ctx, "w1", opts, &registry).expect("add w1");
+        let baseline = run(h, "acme", &registry, &["w1".into()]).expect("baseline");
+        assert_eq!(baseline[0]["status"], "baseline", "{baseline:?}");
+        write(
+            &items_file,
+            r#"[{"id":"1","title":"one"},{"id":"2","title":"two"},{"id":"3","title":"three"},{"id":"4","title":"four"},{"id":"5","title":"five"}]"#,
+        )
+        .expect("update items");
+        let polled = run(h, "acme", &registry, &["w1".into()]).expect("polled");
+        assert_eq!(polled[0]["new"], 2, "{polled:?}");
+        let items = inbox(h, "acme", 7, Some("staging")).expect("inbox");
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0]["at"], items[1]["at"]);
+    }
 }
