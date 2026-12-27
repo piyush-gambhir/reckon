@@ -848,3 +848,40 @@ figure.shiki > div:first-child:has(button) + div {
     scale: 0.96;
   }
 }
+
+.product-icon {
+  display: inline-block;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  background: white;
+  padding: 3px;
+  border-radius: 7px;
+  vertical-align: middle;
+}
+.github-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.github-link .product-icon,
+footer .product-icon {
+  background: transparent;
+  filter: brightness(0) invert(1);
+  padding: 0;
+  width: 17px;
+  height: 17px;
+}
+@media (max-width: 440px) {
+  .site-header .github-link {
+    font-size: 0 !important;
+    gap: 0 !important;
+    width: 33px;
+    height: 40px;
+  }
+  .site-header .github-link .product-icon {
+    width: 19px;
+    height: 19px;
+  }
+}

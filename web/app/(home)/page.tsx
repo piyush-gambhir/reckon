@@ -1,3 +1,4 @@
+import { ProductIcon } from '@/components/product-icon';
 import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';
 import { AgentStage } from '@/components/agent-stage';
@@ -53,6 +54,39 @@ const kept = [
   },
 ];
 
+const logos: Record<string, string> = {
+  GitHub: 'github',
+  Jenkins: 'jenkins',
+  Kubernetes: 'kubernetes',
+  AWS: 'aws',
+  CubeAPM: 'cubeapm',
+  Grafana: 'grafana',
+  Elasticsearch: 'es',
+  'Nginx Proxy Manager': 'nginxpm',
+  PostgreSQL: 'postgres',
+  MySQL: 'mysql',
+  MongoDB: 'mongodb',
+  ClickHouse: 'clickhouse',
+  Redis: 'redis',
+  Kafka: 'kafka',
+  Jira: 'jira',
+  Linear: 'linear',
+  Clarity: 'clarity',
+  'Search Console': 'gsc',
+  Bing: 'bing',
+  'Google Workspace': 'google',
+  Stripe: 'stripe',
+  Razorpay: 'razorpay',
+  Shopify: 'shopify',
+  Resend: 'resend',
+  Sentry: 'sentry',
+  Cloudflare: 'cloudflare',
+  Supabase: 'supabase',
+  LiveKit: 'livekit',
+  Pipecat: 'pipecat',
+  WhatsApp: 'whatsapp',
+  Freshdesk: 'freshdesk',
+};
 const tools = [
   {
     area: 'Development',
@@ -211,8 +245,7 @@ export default function HomePage() {
           title="Made for agents first"
           intro={
             <>
-              An agent works better when it knows where it stands and can’t reach the wrong
-              thing.{' '}
+              An agent works better when it knows where it stands and can’t reach the wrong thing.{' '}
               <Link href="/docs/agents" className="text-link">
                 How agents use it
               </Link>
@@ -253,8 +286,8 @@ export default function HomePage() {
           title="The tools you already use"
           intro={
             <>
-              Reckon runs each tool’s own command line with the right login. Database
-              commands ask you first, every time.{' '}
+              Reckon runs each tool’s own command line with the right login. Database commands ask
+              you first, every time.{' '}
               <Link href="/docs/connections" className="text-link">
                 How connections work
               </Link>
@@ -270,9 +303,17 @@ export default function HomePage() {
                 <Link href={href} className="text-link justify-self-start text-soft">
                   {area}
                 </Link>
-                <p className="text-lg font-medium leading-relaxed sm:text-xl">
-                  {names.join(', ')}
-                </p>
+                <div className="flex flex-wrap gap-2">
+                  {names.map((name) => (
+                    <span
+                      key={name}
+                      className="inline-flex items-center gap-2 rounded-xl bg-lift py-2 pl-2 pr-3 text-sm"
+                    >
+                      <ProductIcon name={logos[name]} />
+                      {name}
+                    </span>
+                  ))}
+                </div>
               </li>
             ))}
           </ul>
@@ -376,8 +417,7 @@ function Terminal({
         ))}
         {note ? (
           <p className="mt-6 font-sans text-[0.9375rem] leading-relaxed text-[#a4a9b0]">
-            For production you type the company’s name, so a stray Enter can’t change
-            anything.
+            For production you type the company’s name, so a stray Enter can’t change anything.
           </p>
         ) : null}
       </div>
@@ -397,10 +437,7 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section
-      id={id}
-      className="wrap scroll-mt-4 pt-24 last:pb-24 sm:pt-32 sm:last:pb-32"
-    >
+    <section id={id} className="wrap scroll-mt-4 pt-24 last:pb-24 sm:pt-32 sm:last:pb-32">
       <h2 className="max-w-[20ch] text-balance text-4xl font-semibold leading-[1.05] tracking-[-0.035em] sm:text-5xl">
         {title}
       </h2>

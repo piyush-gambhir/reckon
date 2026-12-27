@@ -1,5 +1,6 @@
 'use client';
 
+import { ProductIcon } from '@/components/product-icon';
 import Link from 'next/link';
 import { Search } from 'lucide-react';
 import { useSearchContext } from '@fumadocs/base-ui/contexts/search';
@@ -8,8 +9,7 @@ import { site } from '@/lib/site';
 
 const iconButton =
   'grid size-10 place-items-center rounded-lg text-soft hover:bg-white/10 hover:text-ink';
-const textLink =
-  'rounded-lg px-3 py-2 text-[0.9375rem] font-medium text-soft hover:text-ink';
+const textLink = 'rounded-lg px-3 py-2 text-[0.9375rem] font-medium text-soft hover:text-ink';
 
 /** Sticks to the top, except over a hero, where it scrolls away with the glow. */
 export function SiteHeader({ overHero = false }: { overHero?: boolean }) {
@@ -32,7 +32,8 @@ export function SiteHeader({ overHero = false }: { overHero?: boolean }) {
           <Link href="/docs/agents" className={`${textLink} max-sm:hidden`}>
             For agents
           </Link>
-          <a href={`https://github.com/${site.repo}`} className={textLink}>
+          <a href={`https://github.com/${site.repo}`} className={textLink + ' github-link'}>
+            <ProductIcon name="github" />
             GitHub
           </a>
         </nav>
