@@ -15,7 +15,7 @@
     "bundle:export": "next analyze export"
   },
   "dependencies": {
-    "@fontsource-variable/instrument-sans": "5.3.0",
+    "@fontsource-variable/instrument-sans": "5.3.1",
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@fontsource/instrument-sans": "5.3.1",
     "@fontsource/jetbrains-mono": "5.3.1",
@@ -23,7 +23,7 @@
     "clsx": "^2.1.1",
     "fumadocs-core": "16.19.7",
     "fumadocs-mdx": "15.6.4",
-    "lucide-react": "^1.95.0",
+    "lucide-react": "^1.96.0",
     "next": "16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -40,7 +40,7 @@
     "serve": "^14.2.8",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
-    "wrangler": "4.176.2"
+    "wrangler": "4.177.0"
   },
   "packageManager": "pnpm@12.15.0",
   "engines": {
