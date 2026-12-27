@@ -1,3 +1,9 @@
+import {
+  ArrowRight as StartArrow,
+  Terminal as ShellIcon,
+  BookOpen as GuideIcon,
+  Play as DemoIcon,
+} from 'lucide-react';
 import { ProductIcon } from '@/components/product-icon';
 import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';
@@ -195,36 +201,40 @@ export default function HomePage() {
           __html: JSON.stringify(structuredData).replace(/</g, '\\u003c'),
         }}
       />
-      <SiteHeader overHero />
+
       <main className="flex-1">
         <section className="hero">
+          <SiteHeader overHero />
           <div className="hero-copy wrap flex flex-col items-center pt-14 text-center sm:pt-16">
-            <h1 className="max-w-[21ch] text-balance text-[clamp(2.5rem,5.4vw,4.25rem)] font-semibold leading-[1.02] tracking-[-0.045em]">
-              {site.tagline.split(' ').map((word, index) => (
-                <span key={word}>
-                  <span className="rise">
-                    <span style={{ animationDelay: `${index * 60}ms` }}>{word}</span>
-                  </span>{' '}
-                </span>
-              ))}
-            </h1>
-            <p className="mt-5 max-w-[38rem] text-pretty text-lg leading-relaxed text-[#c9ccd0]">
-              {site.description}
+            <h1>Your agent, in the right environment</h1>
+            <p>
+              Open your coding agent in one company and environment at a time. You approve changes
+              before they run.
             </p>
-            <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <div className="hero-actions">
               <HandoffButton />
-              <a
-                href="#setup"
-                className="inline-flex h-12 items-center rounded-full bg-white/12 px-6 font-medium hover:bg-white/18"
-              >
-                Set it up yourself
-              </a>
             </div>
           </div>
-          <div className="mt-12 sm:mt-14">
-            <CardFan cards={heroCards} />
-          </div>
+          <a className="print-scene" href="#examples">
+            <span>
+              <strong>Tool access</strong>Switch environments
+            </span>
+          </a>
         </section>
+        <nav className="shortcuts" aria-label="Explore the product">
+          <a href="#setup">
+            <ShellIcon />
+            Setup
+          </a>
+          <a href="#examples">
+            <DemoIcon />
+            Examples
+          </a>
+          <Link href="/docs">
+            <GuideIcon />
+            Docs
+          </Link>
+        </nav>
 
         <Section
           title="One place at a time"
@@ -239,6 +249,9 @@ export default function HomePage() {
             .
           </p>
         </Section>
+        <section className="print-cards" aria-label="Product cards">
+          <CardFan cards={heroCards} />
+        </section>
 
         <Section
           title="Made for agents first"
