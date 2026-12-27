@@ -1,3 +1,10 @@
+import {
+  ArrowRight as StartArrow,
+  Terminal as ShellIcon,
+  BookOpen as GuideIcon,
+  Play as DemoIcon,
+} from 'lucide-react';
+import { ProductIcon } from '@/components/product-icon';
 import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';
 import { AgentStage } from '@/components/agent-stage';
@@ -53,6 +60,39 @@ const kept = [
   },
 ];
 
+const logos: Record<string, string> = {
+  GitHub: 'github',
+  Jenkins: 'jenkins',
+  Kubernetes: 'kubernetes',
+  AWS: 'aws',
+  CubeAPM: 'cubeapm',
+  Grafana: 'grafana',
+  Elasticsearch: 'es',
+  'Nginx Proxy Manager': 'nginxpm',
+  PostgreSQL: 'postgres',
+  MySQL: 'mysql',
+  MongoDB: 'mongodb',
+  ClickHouse: 'clickhouse',
+  Redis: 'redis',
+  Kafka: 'kafka',
+  Jira: 'jira',
+  Linear: 'linear',
+  Clarity: 'clarity',
+  'Search Console': 'gsc',
+  Bing: 'bing',
+  'Google Workspace': 'google',
+  Stripe: 'stripe',
+  Razorpay: 'razorpay',
+  Shopify: 'shopify',
+  Resend: 'resend',
+  Sentry: 'sentry',
+  Cloudflare: 'cloudflare',
+  Supabase: 'supabase',
+  LiveKit: 'livekit',
+  Pipecat: 'pipecat',
+  WhatsApp: 'whatsapp',
+  Freshdesk: 'freshdesk',
+};
 const tools = [
   {
     area: 'Development',
@@ -161,36 +201,40 @@ export default function HomePage() {
           __html: JSON.stringify(structuredData).replace(/</g, '\\u003c'),
         }}
       />
-      <SiteHeader overHero />
+
       <main className="flex-1">
         <section className="hero">
+          <SiteHeader overHero />
           <div className="hero-copy wrap flex flex-col items-center pt-14 text-center sm:pt-16">
-            <h1 className="max-w-[21ch] text-balance text-[clamp(2.5rem,5.4vw,4.25rem)] font-semibold leading-[1.02] tracking-[-0.045em]">
-              {site.tagline.split(' ').map((word, index) => (
-                <span key={word}>
-                  <span className="rise">
-                    <span style={{ animationDelay: `${index * 60}ms` }}>{word}</span>
-                  </span>{' '}
-                </span>
-              ))}
-            </h1>
-            <p className="mt-5 max-w-[38rem] text-pretty text-lg leading-relaxed text-[#c9ccd0]">
-              {site.description}
+            <h1>Your agent, in the right environment</h1>
+            <p>
+              Open your coding agent in one company and environment at a time. You approve changes
+              before they run.
             </p>
-            <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <div className="hero-actions">
               <HandoffButton />
-              <a
-                href="#setup"
-                className="inline-flex h-12 items-center rounded-full bg-white/12 px-6 font-medium hover:bg-white/18"
-              >
-                Set it up yourself
-              </a>
             </div>
           </div>
-          <div className="mt-12 sm:mt-14">
-            <CardFan cards={heroCards} />
-          </div>
+          <a className="print-scene" href="#examples">
+            <span>
+              <strong>Tool access</strong>Switch environments
+            </span>
+          </a>
         </section>
+        <nav className="shortcuts" aria-label="Explore the product">
+          <a href="#setup">
+            <ShellIcon />
+            Setup
+          </a>
+          <a href="#examples">
+            <DemoIcon />
+            Examples
+          </a>
+          <Link href="/docs">
+            <GuideIcon />
+            Docs
+          </Link>
+        </nav>
 
         <Section
           title="One place at a time"
@@ -198,21 +242,22 @@ export default function HomePage() {
         >
           <AgentStage />
           <p className="mt-4 text-sm leading-relaxed text-soft">
-            Real output from Reckon, with two made-up companies. Reading this as an agent? Start
-            with{' '}
+            Sample organizations with real Reckon output. Agent guide ·{' '}
             <a href={`${siteUrl}/llms.txt`} className="text-link font-mono">
               llms.txt
             </a>
             .
           </p>
         </Section>
+        <section className="print-cards" aria-label="Product cards">
+          <CardFan cards={heroCards} />
+        </section>
 
         <Section
           title="Made for agents first"
           intro={
             <>
-              An agent works better when it knows where it stands and can’t reach the wrong
-              thing.{' '}
+              An agent works better when it knows where it stands and can’t reach the wrong thing.{' '}
               <Link href="/docs/agents" className="text-link">
                 How agents use it
               </Link>
@@ -253,8 +298,8 @@ export default function HomePage() {
           title="The tools you already use"
           intro={
             <>
-              Reckon runs each tool’s own command line with the right login. Database
-              commands ask you first, every time.{' '}
+              Reckon runs each tool’s own command line with the right login. Database commands ask
+              you first, every time.{' '}
               <Link href="/docs/connections" className="text-link">
                 How connections work
               </Link>
@@ -270,9 +315,17 @@ export default function HomePage() {
                 <Link href={href} className="text-link justify-self-start text-soft">
                   {area}
                 </Link>
-                <p className="text-lg font-medium leading-relaxed sm:text-xl">
-                  {names.join(', ')}
-                </p>
+                <div className="flex flex-wrap gap-2">
+                  {names.map((name) => (
+                    <span
+                      key={name}
+                      className="inline-flex items-center gap-2 rounded-xl bg-lift py-2 pl-2 pr-3 text-sm"
+                    >
+                      <ProductIcon name={logos[name]} />
+                      {name}
+                    </span>
+                  ))}
+                </div>
               </li>
             ))}
           </ul>
@@ -376,8 +429,7 @@ function Terminal({
         ))}
         {note ? (
           <p className="mt-6 font-sans text-[0.9375rem] leading-relaxed text-[#a4a9b0]">
-            For production you type the company’s name, so a stray Enter can’t change
-            anything.
+            For production you type the company’s name, so a stray Enter can’t change anything.
           </p>
         ) : null}
       </div>
@@ -397,10 +449,7 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section
-      id={id}
-      className="wrap scroll-mt-4 pt-24 last:pb-24 sm:pt-32 sm:last:pb-32"
-    >
+    <section id={id} className="wrap scroll-mt-4 pt-24 last:pb-24 sm:pt-32 sm:last:pb-32">
       <h2 className="max-w-[20ch] text-balance text-4xl font-semibold leading-[1.05] tracking-[-0.035em] sm:text-5xl">
         {title}
       </h2>
