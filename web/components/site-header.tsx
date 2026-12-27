@@ -16,7 +16,7 @@ export function SiteHeader({ overHero = false }: { overHero?: boolean }) {
   const { setOpenSearch } = useSearchContext();
 
   return (
-    <header className={overHero ? 'relative z-40' : 'sticky top-0 z-40 bg-page'}>
+    <header className={overHero ? 'site-header relative z-40' : 'sticky top-0 z-40 bg-page'}>
       <div className="wrap flex h-16 items-center gap-1">
         <Link
           href="/"
@@ -32,7 +32,7 @@ export function SiteHeader({ overHero = false }: { overHero?: boolean }) {
           <Link href="/docs/agents" className={`${textLink} max-sm:hidden`}>
             For agents
           </Link>
-          <a href={`https://github.com/${site.repo}`} className={`${textLink} max-sm:hidden`}>
+          <a href={`https://github.com/${site.repo}`} className={textLink}>
             GitHub
           </a>
         </nav>
