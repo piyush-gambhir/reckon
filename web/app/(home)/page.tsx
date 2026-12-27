@@ -232,8 +232,7 @@ export default function HomePage() {
         >
           <AgentStage />
           <p className="mt-4 text-sm leading-relaxed text-soft">
-            Real output from Reckon, with two made-up companies. Reading this as an agent? Start
-            with{' '}
+            Sample organizations with real Reckon output. Agent guide ·{' '}
             <a href={`${siteUrl}/llms.txt`} className="text-link font-mono">
               llms.txt
             </a>
