@@ -7,6 +7,10 @@ export const site = {
     'Reckon opens your coding agent in one company and one environment. It can use that environment’s tools and nothing else, and anything it wants to change waits for you.',
   accent: 'oklch(0.85 0.21 150)',
   accentHex: '#45f27f',
+  /** The one bright colour that plays against the accent. It must carry dark text. */
+  highlight: 'oklch(0.89 0.18 95)',
+  installCommand:
+    'git clone https://github.com/piyush-gambhir/reckon.git && cd reckon && bash scripts/setup.sh',
 };
 
 export const repositoryUrl = `https://github.com/${site.repo}`;

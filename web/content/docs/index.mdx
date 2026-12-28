@@ -62,9 +62,9 @@ reckon run gsc -- top queries --site sc-domain:acme.com --last 28d -o json
 
 <Callout type="warn">
   These rules stop mistakes, not a hostile process running as your user.
-  Database roles must still be read-only on the server. Reckon does not perform
-  writes yet: when a change is needed, the agent describes it and you make it.
-  Prepared writes that you approve are the next milestone.
+  Database roles must still be read-only on the server. The agent never performs
+  a write: it [prepares one](/docs/agents#writes) and you apply it in your own
+  terminal. For any other change, it describes the change and you make it.
 </Callout>
 
 ## Areas and tools
