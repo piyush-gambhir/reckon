@@ -1,6 +1,8 @@
 'use client';
 
 import { type FormEvent, Fragment, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { Fold } from '@/components/fold';
 import { Output } from '@/components/output';
 import { ReckonMark } from '@/components/reckon-mark';
 import demo from '@/lib/demo.json';
@@ -8,12 +10,12 @@ import { site } from '@/lib/site';
 import { cn } from '@/lib/utils';
 
 const { prepare, selfApply, apply } = demo;
-/** The two writes here are ones reckon really offers. The reads can be anything. */
+/** One change, the one in the terminals below. The rest only read. */
 const lanes = [
   { command: 'jenkins build list', change: false },
   { command: 'jira.issue.create', change: true },
   { command: 'cubeapm traces search', change: false },
-  { command: 'github.issue.create', change: true },
+  { command: 'gsc top queries', change: false },
 ];
 
 /** Reads go straight through. Changes wait until the visitor types the company's name. */
@@ -21,6 +23,8 @@ export function Approval() {
   const [answer, setAnswer] = useState<string | null>(null);
   const [seen, setSeen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const again = useRef<HTMLButtonElement>(null);
   const approved = answer === apply.answer;
 
   useEffect(() => {
@@ -31,7 +35,14 @@ export function Approval() {
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setAnswer(String(new FormData(event.currentTarget).get('answer')).trim());
+    const typed = String(new FormData(event.currentTarget).get('answer')).trim();
+    // The field goes away with the answer, so focus moves on to what replaces it.
+    flushSync(() => setAnswer(typed));
+    again.current?.focus();
+  };
+  const reset = () => {
+    flushSync(() => setAnswer(null));
+    input.current?.focus();
   };
 
   return (
@@ -39,7 +50,7 @@ export function Approval() {
       <div
         ref={root}
         className={cn(
-          'gate gate-ask rounded-3xl bg-tint p-5 sm:p-8',
+          'gate gate-ask rounded-3xl bg-tint p-4 sm:p-8',
           !approved && 'gate-locked',
           !seen && 'gate-still',
         )}
@@ -59,7 +70,7 @@ export function Approval() {
             {approved
               ? 'You approved it in your own terminal, so it goes through.'
               : answer === null
-                ? 'Not yet. Changes are prepared, then wait for you.'
+                ? 'Not yet. The change is prepared, then waits for you.'
                 : 'You said no, so nothing changed.'}
           </p>
         </div>
@@ -96,41 +107,40 @@ export function Approval() {
       </div>
 
       <div className="mt-3 grid gap-3 lg:grid-cols-2">
-        <div className="min-w-0 rounded-3xl bg-raised p-5 sm:p-7">
+        <div className="min-w-0 rounded-3xl bg-raised p-4 sm:p-7">
           <h3 className="text-xl font-semibold tracking-[-0.015em]">The agent’s terminal</h3>
           <p className="mb-5 mt-1.5 leading-relaxed text-soft">
             It writes up the change. It can’t apply it.
           </p>
-          {[prepare, selfApply].map(({ command, output }) => (
-            <pre key={command} className="terminal mt-5 whitespace-pre-wrap [overflow-wrap:anywhere]">
-              <Prompt />
-              {command}
-              {'\n'}
-              <span className="text-soft">
-                <Output text={output} />
-              </span>
-            </pre>
-          ))}
+          <Short text={prepare.output} />
+          <Fold label="See what it wrote">
+            <Run {...prepare} />
+          </Fold>
+          <Run {...selfApply} />
         </div>
 
-        <div className="flex min-w-0 flex-col rounded-3xl bg-lift p-5 sm:p-7">
+        <div className="flex min-w-0 flex-col rounded-3xl bg-lift p-4 sm:p-7">
           <h3 className="text-xl font-semibold tracking-[-0.015em]">Your terminal</h3>
-          <p className="mb-5 mt-1.5 leading-relaxed text-soft">
+          <p className="mt-1.5 leading-relaxed text-soft lg:mb-5">
             Try it: type <strong className="font-semibold text-ink">{apply.answer}</strong> and
             press Enter. For production it’s the company’s name, so a stray Enter can’t change
             anything.
           </p>
           <form onSubmit={submit} className="terminal mt-5 [overflow-wrap:anywhere]">
-            <pre className="whitespace-pre-wrap font-[inherit]">
-              <Prompt />
-              {apply.command}
-              {'\n'}
-              <span className="text-soft">{apply.output}</span>
-            </pre>
-            <label className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <Short text={apply.output} />
+            <Fold label="See the change" className="bg-raised">
+              <pre className="whitespace-pre-wrap font-[inherit]">
+                <Prompt />
+                {apply.command}
+                {'\n'}
+                <span className="text-soft">{apply.output}</span>
+              </pre>
+            </Fold>
+            <label className="flex max-lg:mt-4 flex-wrap items-center gap-x-2 gap-y-1">
               <span>{apply.prompt}</span>
               {answer === null ? (
                 <input
+                  ref={input}
                   name="answer"
                   autoComplete="off"
                   autoCapitalize="off"
@@ -146,17 +156,18 @@ export function Approval() {
             </label>
             <pre
               aria-live="polite"
-              className="min-h-[3.3em] whitespace-pre-wrap pt-0 font-[inherit] text-accent-ink"
+              className="whitespace-pre-wrap font-[inherit] text-accent-ink lg:min-h-[3.3em]"
             >
               {answer === null ? '' : approved ? apply.applied : apply.cancelled}
             </pre>
           </form>
-          <div className="mt-auto flex min-h-11 items-end pt-4">
+          <div className="mt-auto flex items-end lg:min-h-15 lg:pt-4">
             {answer === null ? null : (
               <button
+                ref={again}
                 type="button"
-                onClick={() => setAnswer(null)}
-                className="h-11 rounded-lg bg-raised px-4 text-[0.9375rem] font-medium hover:bg-page"
+                onClick={reset}
+                className="h-11 rounded-lg bg-raised px-4 text-[0.9375rem] font-medium hover:bg-page max-lg:mt-4"
               >
                 Start again
               </button>
@@ -165,6 +176,28 @@ export function Approval() {
         </div>
       </div>
     </>
+  );
+}
+
+/** The first line of a reply, while the rest is folded away on a phone. */
+function Short({ text }: { text: string }) {
+  return (
+    <pre className="fold-short terminal mb-3 whitespace-pre-wrap text-soft lg:hidden [overflow-wrap:anywhere]">
+      {text.split('\n')[0]}
+    </pre>
+  );
+}
+
+function Run({ command, output }: { command: string; output: string }) {
+  return (
+    <pre className="terminal mt-5 whitespace-pre-wrap [overflow-wrap:anywhere]">
+      <Prompt />
+      {command}
+      {'\n'}
+      <span className="text-soft">
+        <Output text={output} />
+      </span>
+    </pre>
   );
 }
 

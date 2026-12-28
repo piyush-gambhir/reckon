@@ -51,7 +51,7 @@ export function SetupCard() {
             {title}
           </button>
         ))}
-        <a href="#set-up" className={`${allSteps} ml-auto px-4 max-sm:hidden`}>
+        <a href="#setup" className={`${allSteps} ml-auto px-4 max-sm:hidden`}>
           All the steps <ArrowDown className="size-4" />
         </a>
       </div>
@@ -74,7 +74,7 @@ export function SetupCard() {
             <div className="mt-auto flex flex-wrap items-center gap-x-4 sm:my-auto">
               <CopyButton wide text={text} label={label} />
               <a
-                href="#set-up"
+                href="#setup"
                 className={`${allSteps} sm:hidden`}
               >
                 All the steps <ArrowDown className="size-4" />

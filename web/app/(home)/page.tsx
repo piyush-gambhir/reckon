@@ -6,6 +6,7 @@ import { Approval } from '@/components/approval';
 import { CardFan } from '@/components/card-fan';
 import { CommandLine } from '@/components/command-line';
 import { DotField } from '@/components/dot-field';
+import { Fold } from '@/components/fold';
 import { Output } from '@/components/output';
 import { Places } from '@/components/places';
 import { ProductIcon } from '@/components/product-icon';
@@ -78,8 +79,17 @@ export default function HomePage() {
           __html: JSON.stringify(structuredData).replace(/</g, '\\u003c'),
         }}
       />
+      {/* Without scripts nothing can switch, so everything shows. */}
+      <noscript>
+        <style>{`
+          .setup .invisible, .places [role=tabpanel] { visibility: visible !important; grid-area: auto !important }
+          .saved { display: flex !important; flex-direction: column }
+          .saved > li > div { visibility: visible !important; display: flex !important }
+          .saved .saved-more { display: block !important }
+        `}</style>
+      </noscript>
       <SiteHeader overField />
-      <main className="grid flex-1 gap-20 pb-20 sm:gap-28 sm:pb-28">
+      <main className="grid flex-1 gap-12 pb-12 sm:gap-28 sm:pb-28">
         <section className="hero">
           <div className="wrap flex flex-col items-center pt-5 text-center sm:pt-8">
             <h1 className="display">{home.heading}</h1>
@@ -93,7 +103,7 @@ export default function HomePage() {
 
         <section id="examples" className="wrap">
           <h2 className="title">One place at a time</h2>
-          <p className="mb-8 mt-3 max-w-[44rem] text-lg text-soft">
+          <p className="mb-6 mt-3 max-w-[44rem] text-lg text-soft sm:mb-8">
             Open the agent somewhere else and different tools answer. Pick a place to see what
             works there and what is refused. The companies are made up.
           </p>
@@ -113,7 +123,7 @@ export default function HomePage() {
 
         <section className="wrap">
           <h2 className="title">It can ask. Only you can approve.</h2>
-          <p className="mb-8 mt-3 max-w-[44rem] text-lg text-soft">
+          <p className="mb-6 mt-3 max-w-[44rem] text-lg text-soft sm:mb-8">
             Agents read freely and change nothing. When something needs to change, the agent
             prepares it and you say yes in your own terminal.
           </p>
@@ -122,7 +132,7 @@ export default function HomePage() {
 
         <section className="wrap">
           <h2 className="title">It picks up where it left off</h2>
-          <p className="mb-8 mt-3 max-w-[44rem] text-lg text-soft">
+          <p className="mb-6 mt-3 max-w-[44rem] text-lg text-soft sm:mb-8">
             Work is saved, so the next session starts from what the last one learned. Each company
             has its own folder, so nothing from one ends up in another.
           </p>
@@ -139,7 +149,7 @@ export default function HomePage() {
 
         <section className="wrap">
           <h2 className="title">Made for agents first</h2>
-          <p className="mb-8 mt-3 max-w-[44rem] text-lg text-soft">
+          <p className="mb-6 mt-3 max-w-[44rem] text-lg text-soft sm:mb-8">
             An agent works better when it knows where it stands and can’t reach the wrong thing.
           </p>
           <div className="grid gap-3 lg:grid-cols-[1.35fr_1fr] lg:grid-rows-2">
@@ -174,20 +184,20 @@ export default function HomePage() {
 
         <section className="wrap">
           <h2 className="title">The tools you already use</h2>
-          <p className="mb-8 mt-3 max-w-[44rem] text-lg text-soft">
+          <p className="mb-6 mt-3 max-w-[44rem] text-lg text-soft sm:mb-8">
             Reckon runs each tool’s own command line with the right login. Database commands ask you
             first, every time.{' '}
             <Link href="/docs/connections" className="text-link">
               How connections work
             </Link>
           </p>
-          <ul className="grid gap-3 md:grid-cols-2">
+          <ul className="grid rounded-2xl max-sm:bg-raised max-sm:py-2 sm:gap-3 md:grid-cols-2">
             {tools.map(({ area, href, names }) => (
-              <li key={area} className="rounded-3xl bg-raised p-5 sm:p-7">
+              <li key={area} className="px-4 pb-2.5 sm:rounded-3xl sm:bg-raised sm:p-7">
                 <h3>
                   <Link
                     href={href}
-                    className="group inline-flex min-h-11 items-center gap-2 text-xl font-semibold tracking-[-0.015em] hover:text-accent-ink"
+                    className="group inline-flex min-h-11 items-center gap-2 font-semibold tracking-[-0.015em] hover:text-accent-ink sm:text-xl"
                   >
                     {area}
                     <ArrowRight className="size-4 text-soft group-hover:text-accent-ink" />
@@ -195,14 +205,14 @@ export default function HomePage() {
                 </h3>
                 <ul
                   className={cn(
-                    'mt-3 grid grid-cols-2 gap-3',
+                    'flex flex-wrap gap-x-4 gap-y-2 sm:mt-3 sm:grid sm:grid-cols-2 sm:gap-3',
                     names.length > 4 && 'sm:grid-cols-3 md:max-lg:grid-cols-2',
                   )}
                 >
                   {names.map(([name, logo]) => (
-                    <li key={name} className="flex min-w-0 items-center gap-3">
-                      <ProductIcon lazy name={logo} className="size-11 rounded-xl p-2" />
-                      <span className="min-w-0 text-[0.9375rem] font-medium leading-tight">
+                    <li key={name} className="flex min-w-0 items-center gap-2 sm:gap-3">
+                      <ProductIcon lazy name={logo} className="size-6 sm:size-11 sm:rounded-xl sm:p-2" />
+                      <span className="min-w-0 text-sm font-medium leading-tight sm:text-[0.9375rem]">
                         {name}
                       </span>
                     </li>
@@ -214,7 +224,7 @@ export default function HomePage() {
         </section>
 
         <Section
-          id="set-up"
+          id="setup"
           title="Set it up yourself"
           intro={
             <>
@@ -226,7 +236,7 @@ export default function HomePage() {
             </>
           }
         >
-          <ol className="grid gap-8">
+          <ol className="grid gap-5 sm:gap-8">
             {steps.map(({ title, body, command }, index) => (
               <li key={title} className="grid grid-cols-[3rem_minmax(0,1fr)]">
                 <span
@@ -237,8 +247,14 @@ export default function HomePage() {
                 </span>
                 <div>
                   <h3 className="text-lg font-semibold leading-8">{title}</h3>
-                  <p className="mb-3 mt-1 leading-relaxed text-soft">{body}</p>
-                  <CommandLine command={command} />
+                  {/* The hero's card has the first and the last command already. */}
+                  {index === 0 || index === steps.length - 1 ? (
+                    <Fold label="Show the command">
+                      <StepDetail body={body} command={command} />
+                    </Fold>
+                  ) : (
+                    <StepDetail body={body} command={command} />
+                  )}
                 </div>
               </li>
             ))}
@@ -281,6 +297,15 @@ function Command({ children }: { children: string }) {
   return <code className="whitespace-nowrap font-mono text-[0.875em] text-ink">{children}</code>;
 }
 
+function StepDetail({ body, command }: { body: string; command: string }) {
+  return (
+    <>
+      <p className="mb-3 mt-1 leading-relaxed text-soft">{body}</p>
+      <CommandLine command={command} />
+    </>
+  );
+}
+
 function Proof({
   title,
   body,
@@ -293,28 +318,32 @@ function Proof({
   body: string;
   command: string;
   output: string;
-  /** Output in columns scrolls sideways instead of wrapping. */
+  /** Long output in columns: it scrolls sideways. */
   wide?: boolean;
   className?: string;
 }) {
+  const terminal = (
+    <pre
+      tabIndex={wide ? 0 : undefined}
+      aria-label={wide ? 'Output' : undefined}
+      className={cn(
+        'terminal flex-1 rounded-xl bg-page px-4 py-3.5',
+        wide ? 'overflow-x-auto' : 'whitespace-pre-wrap [overflow-wrap:anywhere]',
+      )}
+    >
+      {command}
+      {'\n'}
+      <span className="text-soft">
+        <Output text={output} />
+      </span>
+    </pre>
+  );
+
   return (
-    <div className={cn('flex min-w-0 flex-col rounded-3xl bg-raised p-5 sm:p-7', className)}>
+    <div className={cn('flex min-w-0 flex-col rounded-3xl bg-raised p-4 sm:p-7', className)}>
       <h3 className="text-xl font-semibold tracking-[-0.015em]">{title}</h3>
-      <p className="mb-5 mt-1.5 leading-relaxed text-soft">{body}</p>
-      <pre
-        tabIndex={wide ? 0 : undefined}
-        aria-label={wide ? 'Output' : undefined}
-        className={cn(
-          'terminal flex-1 rounded-xl bg-page px-4 py-3.5',
-          wide ? 'overflow-x-auto' : 'whitespace-pre-wrap [overflow-wrap:anywhere]',
-        )}
-      >
-        {command}
-        {'\n'}
-        <span className="text-soft">
-          <Output text={output} />
-        </span>
-      </pre>
+      <p className="mb-4 mt-1.5 leading-relaxed text-soft sm:mb-5">{body}</p>
+      <Fold label={wide ? `See ${command}` : 'See the refusal'}>{terminal}</Fold>
     </div>
   );
 }

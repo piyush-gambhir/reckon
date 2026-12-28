@@ -335,7 +335,7 @@ export function CardFan() {
                     ? 'Copied'
                     : command.split(' ').map((word, at) => (
                         <Fragment key={at}>
-                          <span className="whitespace-nowrap">{word}</span>{' '}
+                          <span className="inline-block">{word}</span>{' '}
                         </Fragment>
                       ))}
                 </code>

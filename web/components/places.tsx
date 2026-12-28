@@ -1,6 +1,6 @@
 'use client';
 
-import { type KeyboardEvent, useRef, useState } from 'react';
+import { Fragment, type KeyboardEvent, useRef, useState } from 'react';
 import { Ban, Check } from 'lucide-react';
 import { CopyButton } from '@/components/copy-button';
 import { Output } from '@/components/output';
@@ -51,7 +51,7 @@ export function Places() {
   }
 
   return (
-    <div className="@container rounded-3xl bg-tint p-2 sm:p-3">
+    <div className="places @container rounded-3xl bg-tint p-2 sm:p-3">
       <div
         role="tablist"
         aria-label="Where to open the agent"
@@ -87,7 +87,7 @@ export function Places() {
               id={`inside-${index}`}
               aria-labelledby={`place-${index}`}
               className={cn(
-                'flex min-w-0 flex-col justify-center gap-6 px-3 py-4 [grid-area:1/1] @3xl:p-8',
+                'flex min-w-0 flex-col justify-center gap-4 px-3 py-3 @3xl:gap-6 [grid-area:1/1] @3xl:p-8',
                 index === active ? 'appear' : 'invisible',
               )}
             >
@@ -104,7 +104,11 @@ export function Places() {
                 <div key={command}>
                   <div className="flex items-start rounded-xl bg-lift pl-4 pr-0.5 @3xl:pr-1">
                     <code className="terminal min-w-0 flex-1 py-3 [overflow-wrap:anywhere]">
-                      {command}
+                      {command.split(' ').map((word, at) => (
+                        <Fragment key={at}>
+                          <span className="inline-block">{word}</span>{' '}
+                        </Fragment>
+                      ))}
                     </code>
                     <CopyButton text={command} label={`Copy ${command}`} />
                   </div>

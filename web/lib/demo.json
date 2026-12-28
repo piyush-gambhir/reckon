@@ -86,7 +86,7 @@
     },
     {
       "command": "reckon brief --all-orgs | head -6",
-      "output": "# Brief: all orgs (last 7 days)\n\n| Org | Unknown writes | Waiting writes | Open sessions | Findings | Refused | Runs | Attention | Agent tokens |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| acme | 0 | 0 | 1 | 1 | 2 | 2 | 0 | 0 |\n| globex | 0 | 1 | 0 | 0 | 2 | 0 | 0 | 0 |"
+      "output": "# Brief: all orgs (last 7 days)\n\n| Org | Unknown writes | Waiting writes | Open sessions | Findings | Refused | Runs | Attention | Agent tokens |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| acme | 0 | 0 | 1 | 1 | 3 | 3 | 0 | 0 |\n| globex | 0 | 1 | 0 | 0 | 1 | 1 | 0 | 0 |"
     }
   ]
 }

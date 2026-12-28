@@ -13,6 +13,7 @@ export default function TermsPage() {
   return (
     <LegalPage
       title="Terms of Service"
+      effective="December 28, 2026"
       intro={
         <>
           By cloning, configuring, or using reckon, you agree to these terms.
@@ -50,7 +51,10 @@ export default function TermsPage() {
         <p>You are responsible for how you use reckon. You must:</p>
         <ul>
           <li>have authorization to access every system you connect;</li>
-          <li>use read-only credentials and read-shaped commands;</li>
+          <li>
+            use read-only credentials wherever you can, and a login that can
+            write only for changes you review and approve yourself;
+          </li>
           <li>follow your organization&apos;s security and incident policies;</li>
           <li>not use the project for unlawful or unauthorized access.</li>
         </ul>

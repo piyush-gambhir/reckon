@@ -2,6 +2,7 @@
 
 import { type ReactNode, useState } from 'react';
 import { CommandLine } from '@/components/command-line';
+import { Fold } from '@/components/fold';
 import { Output } from '@/components/output';
 import { ProductIcon } from '@/components/product-icon';
 import demo from '@/lib/demo.json';
@@ -65,7 +66,10 @@ export function SavedWork() {
                 <span className="block text-xl font-semibold leading-8 tracking-[-0.015em]">
                   {title}
                 </span>
-                <span className={cn('mt-0.5 block leading-relaxed', !open && 'text-soft')}>
+                <span className={cn(
+                    'mt-0.5 block leading-relaxed',
+                    !open && 'saved-more text-soft max-lg:hidden',
+                  )}>
                   {body}
                 </span>
               </span>
@@ -80,13 +84,15 @@ export function SavedWork() {
             >
               <div className="flex flex-1 flex-col justify-center">{sheet}</div>
               <CommandLine command={command} />
-              <pre
-                tabIndex={open ? 0 : -1}
-                aria-label="Output"
-                className="terminal overflow-x-auto rounded-xl bg-raised px-4 py-3.5 text-soft"
-              >
-                <Output text={output} />
-              </pre>
+              <Fold label="Raw output">
+                <pre
+                  tabIndex={open ? 0 : -1}
+                  aria-label="Output"
+                  className="terminal overflow-x-auto rounded-xl bg-raised px-4 py-3.5 text-soft"
+                >
+                  <Output text={output} />
+                </pre>
+              </Fold>
             </div>
           </li>
         );

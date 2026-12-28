@@ -254,20 +254,20 @@ figure.shiki > div:first-child:has(button) + div {
   color: var(--soft) !important;
 }
 
-/* Text sits on solid colour, never on a see-through one. */
-#nd-sidebar button[data-search-full] {
-  background: var(--lift);
-}
-
-#nd-sidebar a[data-active='true'] {
-  background: var(--tint);
-}
-
 /* Text never scrolls under a see-through bar. */
 #nd-subnav,
 [data-toc-popover-trigger],
 [data-toc-popover-content] {
   background: var(--page);
+}
+
+/* Solid fills in the docs menu: the sidebar, and the drawer that replaces it on phones. */
+#nd-sidebar button[data-search-full] {
+  background: var(--lift);
+}
+
+:is(#nd-sidebar, aside[data-state]) a[data-active='true'] {
+  background: var(--tint);
 }
 
 #nd-subnav button {
@@ -296,8 +296,19 @@ figure.shiki > div:first-child:has(button) + div {
     min-height: 2.75rem;
   }
 
-  #nd-subnav > a {
+  /* A one-line block is barely taller than the button, so the button starts near its top. */
+  figure.shiki > div:first-child:has(button) {
+    top: 0.125rem;
+  }
+
+  #nd-subnav > a,
+  aside[data-state] :is(a, button):not([aria-label]) {
     min-height: 2.75rem;
+  }
+
+  [data-toc-popover-content] a {
+    min-height: 2.75rem;
+    padding-block: 0.75rem;
   }
 
   /* The icon stays small. Only the area that takes the tap grows. */
@@ -673,6 +684,48 @@ figure.shiki > div:first-child:has(button) + div {
 /* Here a stopped change waits for an answer: it is not refused. */
 .gate-ask {
   --stop-fill: var(--site-highlight);
+}
+
+/* Folded on phones, open on wide screens. A browser that cannot do that keeps the control. */
+.fold > summary {
+  list-style: none;
+}
+
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold[open] > summary {
+  margin-bottom: 0.75rem;
+}
+
+.fold[open] > summary svg {
+  rotate: 180deg;
+}
+
+@media (max-width: 39.99rem) {
+  .gate-ask .gate-lane {
+    height: 3rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  @supports selector(::details-content) {
+    .fold,
+    .fold::details-content {
+      display: contents;
+      content-visibility: visible;
+    }
+
+    .fold > summary {
+      display: none;
+    }
+  }
+}
+
+/* The short form steps aside once the full one is open. */
+.fold-short:has(+ .fold[open]) {
+  display: none;
 }
 
 /* A connection lights up when the agent's place can use it. */
