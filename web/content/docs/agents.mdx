@@ -77,8 +77,9 @@ short:
   facts into `knowledge/`, with where they were learned. Never invented.
 - **Bound every query.** Time windows, `--limit`, `LIMIT`, JSON output. In
   production, prefer the cheapest signal and escalate to you sooner.
-- **No writes.** When a change is needed, the agent describes the exact change
-  and its target, and you make it.
+- **Never apply a write.** The agent [prepares a supported change](#writes) and
+  you apply it in your own terminal. For any other change, it describes the exact
+  change and its target, and you make it.
 
 For operations, the `reckon` skill adds the incident method: **investigate** a
 specific fault in a window, **monitor** for problems, or **analyze** behaviour

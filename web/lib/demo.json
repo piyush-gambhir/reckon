@@ -10,7 +10,9 @@
       "refused": {
         "command": "reckon run jenkins-uat -- build list checkout",
         "output": "reckon: connection jenkins-uat belongs to uat; this context is acme/prod"
-      }
+      },
+      "about": "Everything acme uses in production. The uat Jenkins and all of globex are out of reach.",
+      "result": "Three builds came back. #212 failed."
     },
     {
       "org": "acme",
@@ -22,7 +24,9 @@
       "refused": {
         "command": "reckon run jenkins-prod -- build list checkout",
         "output": "reckon: connection jenkins-prod belongs to prod; this context is acme/uat"
-      }
+      },
+      "about": "Same company, other environment. Now the uat Jenkins answers and the prod one is out of reach.",
+      "result": "Three builds came back. #388 failed."
     },
     {
       "org": "globex",
@@ -34,23 +38,55 @@
       "refused": {
         "command": "reckon run cubeapm -- traces search --status error",
         "output": "reckon: globex has no connection named or providing 'cubeapm' for prod (reckon status lists connections; reckon connect adds one)"
-      }
+      },
+      "about": "Another company. Only its own Jenkins and Jira are here, and nothing from acme.",
+      "result": "Three builds came back. #55 was unstable."
     }
   ],
+  "preflight": {
+    "command": "reckon preflight",
+    "output": "acme · prod (PRODUCTION)  (from RECKON_ORG/RECKON_ENV)\nworkspace: /Users/maya/.reckon/orgs/acme/workspace\n  cubeapm               cubeapm       ready label=PROD\n  gsc                   gsc           ready\n  jenkins-prod          jenkins       ready\nother environments: jenkins-uat (uat)\nknowledge: _shared 4 files · prod 5 files\nopen session: 20261218T094210Z-be25d3c8bf  Why did checkout build 212 fail?\nincidents: 0\nwarning: PRODUCTION: prefer the cheapest signal and bound every query\nnote: ready means configured locally; reckon verify proves live access"
+  },
+  "login": {
+    "command": "reckon login jenkins-prod",
+    "output": "reckon: reckon login is for the operator's own terminal, not a pinned agent"
+  },
   "delete": {
-    "command": "reckon run jenkins -- job delete storefront",
+    "command": "reckon run jenkins -- job delete checkout",
     "output": "reckon: jenkins resolver has effect remote_write; reckon run only reads"
   },
   "prepare": {
-    "command": "reckon act prepare jira.issue.create --params '{\"project\":\"SHOP\",\"type\":\"Bug\",\"summary\":\"Cart total is off by one cent\"}'",
-    "output": "Action a-20261225T172710Z-779a0b4e (prepared)\n  jira.issue.create on jira in globex/prod  [LIVE: production or org-wide account]\n  project: SHOP\n  summary: Cart total is off by one cent\n  type: Bug"
+    "command": "reckon act prepare jira.issue.create --params '{\"project\":\"SHOP\",\"type\":\"Bug\",\"summary\":\"Cart total is off by one cent\"}' | jq -r .next",
+    "output": "Action a-20261218T101502Z-779a0b4e (prepared)\n  jira.issue.create on jira in globex/prod  [LIVE: production or org-wide account]\n  project: SHOP\n  summary: Cart total is off by one cent\n  type: Bug\nthe operator reviews and runs: reckon act apply a-20261218T101502Z-779a0b4e"
   },
   "selfApply": {
-    "command": "reckon act apply a-20261225T172710Z-779a0b4e",
-    "output": "reckon: reckon act apply is for the operator's own terminal"
+    "command": "reckon act apply a-20261218T101502Z-779a0b4e",
+    "output": "reckon: reckon act is for the operator's own terminal, not a pinned agent"
   },
   "apply": {
-    "command": "reckon act apply a-20261225T172710Z-779a0b4e",
-    "output": "Action a-20261225T172710Z-779a0b4e (prepared)\n  jira.issue.create on jira in globex/prod  [LIVE: production or org-wide account]\n  project: SHOP\n  summary: Cart total is off by one cent\n  type: Bug\nType globex to apply, anything else to cancel: globex"
-  }
+    "command": "reckon act apply a-20261218T101502Z-779a0b4e | jq -r '.status, .receipt.url'",
+    "output": "Action a-20261218T101502Z-779a0b4e (prepared)\n  jira.issue.create on jira in globex/prod  [LIVE: production or org-wide account]\n  project: SHOP\n  summary: Cart total is off by one cent\n  type: Bug",
+    "prompt": "Type globex to apply, anything else to cancel: ",
+    "answer": "globex",
+    "applied": "applied\nhttps://globex.atlassian.net/browse/SHOP-413",
+    "cancelled": "cancelled\nnull"
+  },
+  "saved": [
+    {
+      "command": "reckon run jenkins --session 20261218T094210Z-be25d3c8bf --label \"checkout builds\" -- build list checkout --limit 3",
+      "output": "reckon: saved as evidence e-60a09ef03192 in 20261218T094210Z-be25d3c8bf\nNUMBER  STATUS   TIMESTAMP            DURATION\n#214    SUCCESS  2026-12-18 09:21:33  5m 41s\n#213    SUCCESS  2026-12-17 16:38:07  5m 37s\n#212    FAILURE  2026-12-17 14:15:46  3m 26s"
+    },
+    {
+      "command": "reckon note 20261218T094210Z-be25d3c8bf --kind finding --text \"Build 212 failed. 213 passed the same afternoon.\" --evidence e-60a09ef03192 | jq -c '{kind, evidence}'",
+      "output": "{\"kind\":\"finding\",\"evidence\":[\"e-60a09ef03192\"]}"
+    },
+    {
+      "command": "reckon resume 20261218T094210Z-be25d3c8bf",
+      "output": "20261218T094210Z-be25d3c8bf · acme/prod · task · open\nWhy did checkout build 212 fail?\n  e-60a09ef03192  ok  checkout builds: Source text captured; inspect artifact.\n  finding: Build 212 failed. 213 passed the same afternoon.\n  hypothesis: A flaky test, not the code change"
+    },
+    {
+      "command": "reckon brief --all-orgs | head -6",
+      "output": "# Brief: all orgs (last 7 days)\n\n| Org | Unknown writes | Waiting writes | Open sessions | Findings | Refused | Runs | Attention | Agent tokens |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| acme | 0 | 0 | 1 | 1 | 3 | 3 | 0 | 0 |\n| globex | 0 | 1 | 0 | 0 | 1 | 1 | 0 | 0 |"
+    }
+  ]
 }

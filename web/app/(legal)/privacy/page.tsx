@@ -13,6 +13,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy Policy"
+      effective="December 28, 2026"
       intro={
         <>
           reckon is an independent, personal open-source project that runs in a
@@ -39,7 +40,15 @@ export default function PrivacyPage() {
           file and configuration folder per connection under{' '}
           <code>~/.reckon</code>, outside the cloned workspace.
           You are responsible for protecting those files, using read-only
-          credentials, and keeping them out of version control.
+          credentials wherever you can, and keeping them out of version control.
+        </p>
+        <p>
+          If you set up the optional 1Password storage, the credentials you save
+          or link through it are kept in a vault in your own 1Password account,
+          and the local files hold references to them. reckon reads them with the
+          1Password CLI when a tool needs them. The access tokens for that vault
+          stay in your operating system&apos;s credential store. 1Password&apos;s
+          own terms and privacy policy apply to what you store there.
         </p>
       </section>
 

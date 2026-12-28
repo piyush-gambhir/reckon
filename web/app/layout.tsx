@@ -2,14 +2,13 @@ import type { Metadata, Viewport } from 'next';
 import '@fontsource-variable/instrument-sans';
 import '@fontsource-variable/jetbrains-mono';
 import type { CSSProperties } from 'react';
-import { Provider } from '@/components/provider';
 import { homeSocialImage } from '@/lib/metadata';
-import {
-  site,
-  siteMetadataDescription,
-} from '@/lib/site';
+import { site, siteMetadataDescription } from '@/lib/site';
 import { siteUrl } from '@/lib/shared';
+import { themeColor } from '@/lib/theme-color';
 import './global.css';
+
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH;
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -26,8 +25,8 @@ export const metadata: Metadata = {
     canonical: siteUrl,
   },
   icons: {
-    icon: [{ url: '/reckon/favicon.svg', type: 'image/svg+xml' }],
-    apple: [{ url: '/reckon/apple-icon.png', sizes: '180x180' }],
+    icon: [{ url: `${basePath}/favicon.svg`, type: 'image/svg+xml' }],
+    apple: [{ url: `${basePath}/apple-icon.png`, sizes: '180x180' }],
   },
   openGraph: {
     type: 'website',
@@ -46,20 +45,22 @@ export const metadata: Metadata = {
   },
 };
 
-export const viewport: Viewport = { colorScheme: 'dark', themeColor: '#0e0f10' };
+export const viewport: Viewport = {
+  colorScheme: 'dark',
+  themeColor: themeColor.dark,
+};
 
 export default function Layout({ children }: LayoutProps<'/'>) {
-  const rootStyle = { '--site-accent': site.accent } as CSSProperties;
-
   return (
     <html
       lang="en"
+      // Every page arrives dark. Only the docs may switch, before the first paint.
       className="dark"
-      style={rootStyle}
+      style={{ '--site-accent': site.accent, '--site-highlight': site.highlight } as CSSProperties}
       suppressHydrationWarning
     >
-      <body className="flex flex-col min-h-screen">
-        <Provider>{children}</Provider>
+      <body className="flex min-h-screen flex-col">
+        {children}
       </body>
     </html>
   );

@@ -1,114 +1,32 @@
+import { ArrowRight } from 'lucide-react';
+import type { Viewport } from 'next';
 import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';
-import { AgentStage } from '@/components/agent-stage';
+import { Approval } from '@/components/approval';
 import { CardFan } from '@/components/card-fan';
 import { CommandLine } from '@/components/command-line';
-import { Gate } from '@/components/gate';
-import { Handoff, HandoffButton } from '@/components/handoff';
-import { heroCards } from '@/components/hero-cards';
-import { Mark } from '@/components/mark';
+import { DotField } from '@/components/dot-field';
+import { Fold } from '@/components/fold';
 import { Output } from '@/components/output';
+import { Places } from '@/components/places';
+import { ProductIcon } from '@/components/product-icon';
+import { SavedWork } from '@/components/saved-work';
+import { SetupCard } from '@/components/setup-card';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
 import demo from '@/lib/demo.json';
+import { home, tools } from '@/lib/home';
 import { siteUrl } from '@/lib/shared';
 import { licenseUrl, repositoryUrl, site, siteMetadataDescription } from '@/lib/site';
 import { getOtherSuiteProjects } from '@/lib/suite';
+import { fieldColor } from '@/lib/theme-color';
+import { cn } from '@/lib/utils';
+
+/** The page opens on the hero, so the browser's bar starts in its colour. */
+export const viewport: Viewport = { colorScheme: 'dark', themeColor: fieldColor };
 
 const others = getOtherSuiteProjects(site.repo);
-
-const gets = [
-  {
-    title: 'It knows where it is',
-    body: 'The first command of every task says which company and environment this is, which tools are ready and what’s still open.',
-    command: 'reckon preflight',
-  },
-  {
-    title: 'One way to reach every tool',
-    body: 'Reckon adds the right login for that one command. The agent is never handed a password or key.',
-    command: 'reckon run jenkins -- build list checkout',
-  },
-];
-
-const kept = [
-  {
-    title: 'Every read',
-    body: 'Each command an agent runs in a session is saved with its result, the connection it used and the time.',
-    command: 'reckon log',
-  },
-  {
-    title: 'What it found',
-    body: 'Notes point to the reads they came from, so you can check a claim instead of trusting it.',
-    command: 'reckon report <session>',
-  },
-  {
-    title: 'Earlier sessions',
-    body: 'Work outlives the chat. Look through earlier sessions and pick one up again.',
-    command: 'reckon history',
-  },
-  {
-    title: 'A morning summary',
-    body: 'One digest across every company you work in.',
-    command: 'reckon brief --all-orgs',
-  },
-];
-
-const tools = [
-  {
-    area: 'Development',
-    names: ['GitHub', 'Jenkins', 'Kubernetes', 'AWS'],
-    href: '/docs/commands/ci-cd',
-  },
-  {
-    area: 'Monitoring',
-    names: ['CubeAPM', 'Grafana', 'Elasticsearch', 'Nginx Proxy Manager'],
-    href: '/docs/commands/observability',
-  },
-  {
-    area: 'Databases',
-    names: ['PostgreSQL', 'MySQL', 'MongoDB', 'ClickHouse', 'Redis', 'Kafka'],
-    href: '/docs/commands/data-and-infra',
-  },
-  {
-    area: 'Product and growth',
-    names: ['Jira', 'Linear', 'Clarity', 'Search Console', 'Bing', 'Google Workspace'],
-    href: '/docs/commands/product-and-growth',
-  },
-  {
-    area: 'Business',
-    names: ['Stripe', 'Razorpay', 'Shopify', 'Resend', 'Sentry', 'Cloudflare', 'Supabase'],
-    href: '/docs/integrations/business',
-  },
-  {
-    area: 'Voice and support',
-    names: ['LiveKit', 'Pipecat', 'WhatsApp', 'Freshdesk'],
-    href: '/docs/integrations/voice',
-  },
-];
-
-const steps = [
-  {
-    title: 'Install',
-    body: 'Get the code and run the setup script on macOS or Linux. It installs any tools you’re missing. On Windows, use WSL2.',
-    command:
-      'git clone https://github.com/piyush-gambhir/reckon.git && cd reckon && bash scripts/setup.sh',
-  },
-  {
-    title: 'Add a company',
-    body: 'Give it a short name and list its environments.',
-    command: 'reckon org add acme --envs prod,uat,dev',
-  },
-  {
-    title: 'Connect a tool',
-    body: 'Reckon creates a private file for the login. You fill it in; the agent never sees it.',
-    command: 'reckon connect jenkins-prod --org acme --provider jenkins --for-env prod',
-  },
-  {
-    title: 'Open your agent',
-    body: 'Claude Code or Codex starts in that company’s folder and stays in that environment.',
-    command: 'reckon open acme/prod',
-  },
-];
+const steps = [...home.steps, home.open];
 
 const structuredData = {
   '@context': 'https://schema.org',
@@ -161,146 +79,183 @@ export default function HomePage() {
           __html: JSON.stringify(structuredData).replace(/</g, '\\u003c'),
         }}
       />
-      <SiteHeader overHero />
-      <main className="flex-1">
+      {/* Without scripts nothing can switch, so everything shows. */}
+      <noscript>
+        <style>{`
+          .setup .invisible, .places [role=tabpanel] { visibility: visible !important; grid-area: auto !important }
+          .saved { display: flex !important; flex-direction: column }
+          .saved > li > div { visibility: visible !important; display: flex !important }
+          .saved .saved-more { display: block !important }
+        `}</style>
+      </noscript>
+      <SiteHeader overField />
+      <main className="grid flex-1 gap-12 pb-12 sm:gap-28 sm:pb-28">
         <section className="hero">
-          <div className="hero-copy wrap flex flex-col items-center pt-14 text-center sm:pt-16">
-            <h1 className="max-w-[21ch] text-balance text-[clamp(2.5rem,5.4vw,4.25rem)] font-semibold leading-[1.02] tracking-[-0.045em]">
-              {site.tagline.split(' ').map((word, index) => (
-                <span key={word}>
-                  <span className="rise">
-                    <span style={{ animationDelay: `${index * 60}ms` }}>{word}</span>
-                  </span>{' '}
-                </span>
-              ))}
-            </h1>
-            <p className="mt-5 max-w-[38rem] text-pretty text-lg leading-relaxed text-[#c9ccd0]">
-              {site.description}
+          <div className="wrap flex flex-col items-center pt-5 text-center sm:pt-8">
+            <h1 className="display">{home.heading}</h1>
+            <p className="mb-6 mt-4 max-w-[52rem] text-balance text-[1.0625rem] leading-normal sm:mb-7 sm:mt-5 sm:text-xl">
+              {home.intro}
             </p>
-            <div className="mt-8 flex flex-wrap justify-center gap-3">
-              <HandoffButton />
-              <a
-                href="#setup"
-                className="inline-flex h-12 items-center rounded-full bg-white/12 px-6 font-medium hover:bg-white/18"
-              >
-                Set it up yourself
-              </a>
-            </div>
+            <SetupCard />
           </div>
-          <div className="mt-12 sm:mt-14">
-            <CardFan cards={heroCards} />
-          </div>
+          <DotField />
         </section>
 
-        <Section
-          title="One place at a time"
-          intro="Open the agent somewhere else and different tools answer. Pick a place to see what works there and what is refused."
-        >
-          <AgentStage />
-          <p className="mt-4 text-sm leading-relaxed text-soft">
-            Real output from Reckon, with two made-up companies. Reading this as an agent? Start
-            with{' '}
-            <a href={`${siteUrl}/llms.txt`} className="text-link font-mono">
+        <section id="examples" className="wrap">
+          <h2 className="title">One place at a time</h2>
+          <p className="mb-6 mt-3 max-w-[44rem] text-lg text-soft sm:mb-8">
+            Open the agent somewhere else and different tools answer. Pick a place to see what
+            works there and what is refused. The companies are made up.
+          </p>
+          <Places />
+        </section>
+
+        <section className="overflow-x-clip">
+          <div className="wrap text-center">
+            <h2 className="title">Five ideas, five commands</h2>
+            <p className="mt-3 text-balance text-lg text-soft">
+              Pick a card to copy its command.{' '}
+              <span className="motion-reduce:hidden">Or throw it.</span>
+            </p>
+          </div>
+          <CardFan />
+        </section>
+
+        <section className="wrap">
+          <h2 className="title">It can ask. Only you can approve.</h2>
+          <p className="mb-6 mt-3 max-w-[44rem] text-lg text-soft sm:mb-8">
+            Agents read freely and change nothing. When something needs to change, the agent
+            prepares it and you say yes in your own terminal.
+          </p>
+          <Approval />
+        </section>
+
+        <section className="wrap">
+          <h2 className="title">It picks up where it left off</h2>
+          <p className="mb-6 mt-3 max-w-[44rem] text-lg text-soft sm:mb-8">
+            Work is saved, so the next session starts from what the last one learned. Each company
+            has its own folder, so nothing from one ends up in another.
+          </p>
+          <SavedWork />
+          <p className="mt-6 max-w-[60rem] leading-relaxed text-soft">
+            <Command>reckon history</Command> lists earlier sessions,{' '}
+            <Command>reckon report</Command> writes one up, and <Command>reckon log</Command> shows
+            what ran and what was refused.{' '}
+            <Link href="/docs/investigations" className="text-link">
+              How saved work is kept
+            </Link>
+          </p>
+        </section>
+
+        <section className="wrap">
+          <h2 className="title">Made for agents first</h2>
+          <p className="mb-6 mt-3 max-w-[44rem] text-lg text-soft sm:mb-8">
+            An agent works better when it knows where it stands and can’t reach the wrong thing.
+          </p>
+          <div className="grid gap-3 lg:grid-cols-[1.35fr_1fr] lg:grid-rows-2">
+            <Proof
+              title="It knows where it is"
+              body="The first command of every task says which company and environment this is, which tools are ready and what’s still open."
+              {...demo.preflight}
+              wide
+              className="lg:row-span-2"
+            />
+            <Proof
+              title="It never holds your logins"
+              body="Reckon adds the right login for one command at a time. Setting one up is your job, not the agent’s."
+              {...demo.login}
+            />
+            <Proof
+              title="It can only read"
+              body="Reckon checks what a command does before it runs. A delete never gets as far as Jenkins."
+              {...demo.delete}
+            />
+          </div>
+          <p className="mt-6 flex flex-wrap gap-x-7">
+            <Link href="/docs/agents" className={moreLink}>
+              How agents use it
+            </Link>
+            {/* A file, not a page here, so the router must stay out of it. */}
+            <a href={`${siteUrl}/llms.txt`} className={moreLink}>
               llms.txt
             </a>
-            .
           </p>
-        </Section>
-
-        <Section
-          title="Made for agents first"
-          intro={
-            <>
-              An agent works better when it knows where it stands and can’t reach the wrong
-              thing.{' '}
-              <Link href="/docs/agents" className="text-link">
-                How agents use it
-              </Link>
-            </>
-          }
-        >
-          <Facts items={gets} />
-        </Section>
-
-        <section className="mt-24 bg-raised py-20 text-white sm:mt-32 sm:py-28">
-          <div className="wrap">
-            <h2 className="max-w-[18ch] text-balance text-4xl font-semibold leading-[1.05] tracking-[-0.035em] sm:text-6xl">
-              It can ask. Only you can approve.
-            </h2>
-            <p className="mb-10 mt-5 max-w-[40rem] text-lg leading-relaxed text-[#b9bec5]">
-              Agents read freely and change nothing. When something needs to change, the agent
-              prepares it and you say yes in your own terminal.
-            </p>
-            <Gate />
-            <div className="mt-16 grid gap-4 lg:grid-cols-2">
-              <Terminal
-                title="The agent’s terminal"
-                runs={[demo.delete, demo.prepare, demo.selfApply]}
-              />
-              <Terminal title="Your terminal" runs={[demo.apply]} note />
-            </div>
-          </div>
         </section>
 
-        <Section
-          title="It picks up where it left off"
-          intro="Work is saved, so the next session starts from what the last one learned. Each company has its own folder for knowledge, sessions and notes, so nothing from one ends up in another."
-        >
-          <Facts items={kept} />
-        </Section>
-
-        <Section
-          title="The tools you already use"
-          intro={
-            <>
-              Reckon runs each tool’s own command line with the right login. Database
-              commands ask you first, every time.{' '}
-              <Link href="/docs/connections" className="text-link">
-                How connections work
-              </Link>
-            </>
-          }
-        >
-          <ul className="grid gap-2">
-            {tools.map(({ area, names, href }) => (
-              <li
-                key={area}
-                className="grid gap-x-10 gap-y-1 rounded-xl bg-raised px-5 py-4 sm:px-6 md:grid-cols-[14rem_1fr] md:items-baseline"
-              >
-                <Link href={href} className="text-link justify-self-start text-soft">
-                  {area}
-                </Link>
-                <p className="text-lg font-medium leading-relaxed sm:text-xl">
-                  {names.join(', ')}
-                </p>
+        <section className="wrap">
+          <h2 className="title">The tools you already use</h2>
+          <p className="mb-6 mt-3 max-w-[44rem] text-lg text-soft sm:mb-8">
+            Reckon runs each tool’s own command line with the right login. Database commands ask you
+            first, every time.{' '}
+            <Link href="/docs/connections" className="text-link">
+              How connections work
+            </Link>
+          </p>
+          <ul className="grid rounded-2xl max-sm:bg-raised max-sm:py-2 sm:gap-3 md:grid-cols-2">
+            {tools.map(({ area, href, names }) => (
+              <li key={area} className="px-4 pb-2.5 sm:rounded-3xl sm:bg-raised sm:p-7">
+                <h3>
+                  <Link
+                    href={href}
+                    className="group inline-flex min-h-11 items-center gap-2 font-semibold tracking-[-0.015em] hover:text-accent-ink sm:text-xl"
+                  >
+                    {area}
+                    <ArrowRight className="size-4 text-soft group-hover:text-accent-ink" />
+                  </Link>
+                </h3>
+                <ul
+                  className={cn(
+                    'flex flex-wrap gap-x-4 gap-y-2 sm:mt-3 sm:grid sm:grid-cols-2 sm:gap-3',
+                    names.length > 4 && 'sm:grid-cols-3 md:max-lg:grid-cols-2',
+                  )}
+                >
+                  {names.map(([name, logo]) => (
+                    <li key={name} className="flex min-w-0 items-center gap-2 sm:gap-3">
+                      <ProductIcon lazy name={logo} className="size-6 sm:size-11 sm:rounded-xl sm:p-2" />
+                      <span className="min-w-0 text-sm font-medium leading-tight sm:text-[0.9375rem]">
+                        {name}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </li>
             ))}
           </ul>
-        </Section>
+        </section>
 
         <Section
           id="setup"
-          title="Set it up"
+          title="Set it up yourself"
           intro={
             <>
-              Hand it to your agent, or run four commands yourself. The{' '}
+              Your agent can do most of this, but you fill in the logins and open it. The{' '}
               <Link href="/docs/quickstart" className="text-link">
                 quick start
               </Link>{' '}
-              explains each one.
+              explains each step.
             </>
           }
         >
-          <Handoff />
-          <ol className="mt-12 grid gap-x-16 gap-y-10 md:grid-cols-2">
+          <ol className="grid gap-5 sm:gap-8">
             {steps.map(({ title, body, command }, index) => (
-              <li key={title} className="flex flex-col">
-                <h3 className="text-lg font-semibold">
-                  <span className="mr-2.5 text-brand">{index + 1}</span>
-                  {title}
-                </h3>
-                <p className="mb-4 mt-1 leading-relaxed text-soft">{body}</p>
-                <CommandLine command={command} className="mt-auto" />
+              <li key={title} className="grid grid-cols-[3rem_minmax(0,1fr)]">
+                <span
+                  aria-hidden="true"
+                  className="grid size-8 place-items-center rounded-full bg-accent text-[0.9375rem] font-semibold text-on-accent"
+                >
+                  {index + 1}
+                </span>
+                <div>
+                  <h3 className="text-lg font-semibold leading-8">{title}</h3>
+                  {/* The hero's card has the first and the last command already. */}
+                  {index === 0 || index === steps.length - 1 ? (
+                    <Fold label="Show the command">
+                      <StepDetail body={body} command={command} />
+                    </Fold>
+                  ) : (
+                    <StepDetail body={body} command={command} />
+                  )}
+                </div>
               </li>
             ))}
           </ol>
@@ -310,18 +265,20 @@ export default function HomePage() {
           title="The command lines behind it"
           intro="Reckon runs on its own, but these were made to go with it. Each one works without Reckon too."
         >
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {others.map(({ name, href, about, accent }) => (
+          <ul className="grid grid-cols-2 gap-2">
+            {others.map(({ name, href, about, logo, accent }) => (
               <li key={name}>
                 <a
                   href={href}
-                  style={{ '--sister': accent, '--site-accent': accent } as CSSProperties}
-                  className="sister flex h-full items-center gap-4 rounded-xl p-4"
+                  style={{ '--sister': accent } as CSSProperties}
+                  className="sister flex h-full items-center gap-3 rounded-xl p-3 sm:gap-4 sm:p-4"
                 >
-                  <Mark className="size-10 shrink-0" />
-                  <span>
-                    <span className="block font-semibold">{name}</span>
-                    <span className="block text-[0.9375rem] leading-snug">{about}</span>
+                  <ProductIcon lazy name={logo} className="size-9 p-1.5" />
+                  <span className="min-w-0">
+                    <span className="block font-semibold leading-snug max-sm:text-sm">{name}</span>
+                    <span className="block sister-about text-[0.9375rem] leading-snug max-sm:sr-only">
+                      {about}
+                    </span>
                   </span>
                 </a>
               </li>
@@ -334,54 +291,60 @@ export default function HomePage() {
   );
 }
 
-function Facts({ items }: { items: { title: string; body: string; command: string }[] }) {
+const moreLink = 'text-link inline-flex min-h-11 items-center';
+
+function Command({ children }: { children: string }) {
+  return <code className="whitespace-nowrap font-mono text-[0.875em] text-ink">{children}</code>;
+}
+
+function StepDetail({ body, command }: { body: string; command: string }) {
   return (
-    <dl className="grid gap-3 md:grid-cols-2">
-      {items.map(({ title, body, command }) => (
-        <div key={title} className="rounded-2xl bg-raised p-6">
-          <dt className="text-lg font-semibold">{title}</dt>
-          <dd className="mt-1 leading-relaxed text-soft">
-            {body}
-            <code className="mt-3 block font-mono text-[0.8125rem] text-ink">{command}</code>
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <>
+      <p className="mb-3 mt-1 leading-relaxed text-soft">{body}</p>
+      <CommandLine command={command} />
+    </>
   );
 }
 
-function Terminal({
+function Proof({
   title,
-  runs,
-  note = false,
+  body,
+  command,
+  output,
+  wide = false,
+  className,
 }: {
   title: string;
-  runs: { command: string; output: string }[];
-  note?: boolean;
+  body: string;
+  command: string;
+  output: string;
+  /** Long output in columns: it scrolls sideways. */
+  wide?: boolean;
+  className?: string;
 }) {
+  const terminal = (
+    <pre
+      tabIndex={wide ? 0 : undefined}
+      aria-label={wide ? 'Output' : undefined}
+      className={cn(
+        'terminal flex-1 rounded-xl bg-page px-4 py-3.5',
+        wide ? 'overflow-x-auto' : 'whitespace-pre-wrap [overflow-wrap:anywhere]',
+      )}
+    >
+      {command}
+      {'\n'}
+      <span className="text-soft">
+        <Output text={output} />
+      </span>
+    </pre>
+  );
+
   return (
-    <figure className="flex min-w-0 flex-col">
-      <figcaption className="mb-2.5 font-semibold">{title}</figcaption>
-      <div className="terminal flex-1 rounded-xl bg-[#26292e] px-4 py-5 sm:px-6">
-        {runs.map(({ command, output }, index) => (
-          <pre
-            key={command}
-            className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${index ? 'mt-5' : ''}`}
-          >
-            <span className="term-key select-none">$ </span>
-            {command}
-            {'\n'}
-            <Output text={output} />
-          </pre>
-        ))}
-        {note ? (
-          <p className="mt-6 font-sans text-[0.9375rem] leading-relaxed text-[#a4a9b0]">
-            For production you type the company’s name, so a stray Enter can’t change
-            anything.
-          </p>
-        ) : null}
-      </div>
-    </figure>
+    <div className={cn('flex min-w-0 flex-col rounded-3xl bg-raised p-4 sm:p-7', className)}>
+      <h3 className="text-xl font-semibold tracking-[-0.015em]">{title}</h3>
+      <p className="mb-4 mt-1.5 leading-relaxed text-soft sm:mb-5">{body}</p>
+      <Fold label={wide ? `See ${command}` : 'See the refusal'}>{terminal}</Fold>
+    </div>
   );
 }
 
@@ -399,13 +362,13 @@ function Section({
   return (
     <section
       id={id}
-      className="wrap scroll-mt-4 pt-24 last:pb-24 sm:pt-32 sm:last:pb-32"
+      className="wrap grid gap-x-16 gap-y-7 lg:grid-cols-[22rem_minmax(0,1fr)]"
     >
-      <h2 className="max-w-[20ch] text-balance text-4xl font-semibold leading-[1.05] tracking-[-0.035em] sm:text-5xl">
-        {title}
-      </h2>
-      <p className="mt-4 max-w-[40rem] text-lg leading-relaxed text-soft">{intro}</p>
-      <div className="mt-10">{children}</div>
+      <div className="lg:sticky lg:top-24 lg:self-start">
+        <h2 className="title">{title}</h2>
+        <p className="mt-3 max-w-[34rem] leading-relaxed text-soft">{intro}</p>
+      </div>
+      <div className="min-w-0">{children}</div>
     </section>
   );
 }

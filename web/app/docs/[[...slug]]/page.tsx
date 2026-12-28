@@ -12,19 +12,13 @@ import { getMDXComponents } from '@/components/mdx';
 import type { Metadata } from 'next';
 import { createRelativeLink } from '@fumadocs/base-ui/mdx';
 import { absoluteUrl, createPageMetadata, describePage } from '@/lib/metadata';
-import { gitConfig, sourcePath } from '@/lib/shared';
+import { gitConfig, siteUrl, sourcePath } from '@/lib/shared';
 import {
   licenseUrl,
   projectDescription,
   repositoryUrl,
   site,
 } from '@/lib/site';
-import { siteUrl } from '@/lib/shared';
-import type { ComponentProps } from 'react';
-
-const lenisPrevent = {
-  'data-lenis-prevent': '',
-} as ComponentProps<'div'>;
 
 export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
   const params = await props.params;
@@ -106,14 +100,12 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
       <DocsPage
         toc={page.data.toc}
         full={page.data.full}
-        tableOfContent={{ container: lenisPrevent }}
-        tableOfContentPopover={{ content: lenisPrevent }}
       >
         <DocsTitle>{page.data.title}</DocsTitle>
         <DocsDescription className="mb-0">
           {page.data.description}
         </DocsDescription>
-        <div className="flex flex-row gap-2 items-center pb-6">
+        <div className="page-actions flex items-center gap-2 pb-6">
           <MarkdownCopyButton markdownUrl={markdownUrl} />
           <ViewOptionsPopover
             markdownUrl={markdownUrl}

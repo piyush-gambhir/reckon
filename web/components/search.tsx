@@ -15,7 +15,7 @@ import { staticClient } from 'fumadocs-core/search/client/orama-static';
 import { useI18n } from '@fumadocs/base-ui/contexts/i18n';
 
 export default function DefaultSearchDialog(props: SharedProps) {
-  const { locale } = useI18n(); // (optional) for i18n
+  const { locale } = useI18n();
   const { search, setSearch, query } = useDocsSearch({
     // Fumadocs defaults to /api/search, which misses Next's basePath.
     client: staticClient({
@@ -27,7 +27,7 @@ export default function DefaultSearchDialog(props: SharedProps) {
   return (
     <SearchDialog search={search} onSearchChange={setSearch} isLoading={query.isLoading} {...props}>
       <SearchDialogOverlay />
-      <SearchDialogContent data-lenis-prevent="">
+      <SearchDialogContent>
         <SearchDialogHeader>
           <SearchDialogIcon />
           <SearchDialogInput />

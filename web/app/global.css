@@ -2,53 +2,101 @@
 @import '@fumadocs/base-ui/css/neutral.css';
 @import '@fumadocs/base-ui/css/preset.css';
 
+/* Surfaces separate by shade, so shadows and blur are off for the docs components too. */
+@theme {
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
+  --shadow-md: 0 0 #0000;
+  --shadow-lg: 0 0 #0000;
+  --shadow-xl: 0 0 #0000;
+  --shadow-2xl: 0 0 #0000;
+  --blur-xs: 0;
+  --blur-sm: 0;
+  --blur-md: 0;
+  --blur-lg: 0;
+}
+
 @theme inline {
   --font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
   --color-page: var(--page);
   --color-raised: var(--raised);
-  --color-lifted: var(--lifted);
+  --color-lift: var(--lift);
   --color-ink: var(--ink);
   --color-soft: var(--soft);
   --color-line: var(--line);
+  --color-accent: var(--site-accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-on-accent: var(--on-accent);
+  --color-stop: var(--stop);
+  --color-highlight: var(--site-highlight);
   --color-tint: var(--tint);
-  --color-tint-ink: var(--tint-ink);
-  --color-brand: var(--brand);
 }
 
+/* Dark is the default and the website's only theme. Each surface is a clear step lighter than the one under it. */
 :root {
-  --page: #0e0f10;
-  --raised: #191b1d;
-  --lifted: #25282b;
-  --ink: #f1f1ef;
-  --soft: #a4a7ab;
-  --line: transparent;
-  --tint: color-mix(in oklab, var(--site-accent) 24%, #111213);
-  --tint-ink: color-mix(in oklab, var(--site-accent) 30%, white);
-  --brand: var(--site-accent);
+  color-scheme: dark;
+  --page: oklch(0.155 0.008 250);
+  --raised: oklch(0.225 0.011 250);
+  --lift: oklch(0.295 0.014 250);
+  --ink: oklch(0.965 0.004 250);
+  --soft: oklch(0.77 0.012 250);
+  --line: oklch(0.47 0.016 250);
+  --stop: oklch(0.79 0.13 28);
 
+  /* The site's own colour: as ink, as a panel, and as a bright fill that carries dark text. */
+  --accent-ink: oklch(from var(--site-accent) max(l, 0.8) c h);
+  --tint: oklch(from var(--site-accent) 0.31 min(c * 0.55, 0.075) h);
+  --on-accent: oklch(0.2 0.012 250);
+  --stop-fill: oklch(0.76 0.15 28);
+
+  /* The hero: a field of the site's own colour, and the shade its dots are printed in.
+     This accent is brighter than a screen can show at these depths, so the chroma has a ceiling. */
+  --field: oklch(from var(--site-accent) 0.515 min(c * 1.1, 0.147) h);
+  --field-dot: oklch(from var(--site-accent) 0.7 min(c * 1.1, 0.195) h);
+  --field-ink: oklch(0.99 0.003 250);
+  --field-hover: oklch(from var(--site-accent) 0.45 min(c, 0.13) h);
+}
+
+/* The docs in light. Nothing outside the docs ever gets this class. */
+.light {
+  color-scheme: light;
+  --page: oklch(0.945 0.004 250);
+  --raised: oklch(0.975 0.003 250);
+  --lift: oklch(1 0 0);
+  --ink: oklch(0.22 0.012 250);
+  --soft: oklch(0.45 0.014 250);
+  --line: oklch(0.82 0.008 250);
+  --accent-ink: oklch(from var(--site-accent) 0.46 c h);
+  --tint: oklch(from var(--site-accent) 0.905 calc(c * 0.42) h);
+  --stop: oklch(0.49 0.17 28);
+}
+
+/* Fumadocs reads its own names for the same roles. */
+:root,
+.dark,
+.dark #nd-sidebar {
   --color-fd-background: var(--page);
   --color-fd-foreground: var(--ink);
   --color-fd-muted: var(--raised);
   --color-fd-muted-foreground: var(--soft);
-  --color-fd-popover: var(--raised);
+  --color-fd-popover: var(--lift);
   --color-fd-popover-foreground: var(--ink);
   --color-fd-card: var(--raised);
   --color-fd-card-foreground: var(--ink);
-  --color-fd-border: var(--line);
-  --color-fd-primary: var(--brand);
-  --color-fd-primary-foreground: #111213;
-  --color-fd-secondary: var(--raised);
+  --color-fd-border: transparent;
+  --color-fd-primary: var(--accent-ink);
+  --color-fd-primary-foreground: var(--page);
+  --color-fd-secondary: var(--lift);
   --color-fd-secondary-foreground: var(--ink);
-  --color-fd-accent: color-mix(in oklab, var(--ink) 8%, transparent);
+  --color-fd-accent: var(--lift);
   --color-fd-accent-foreground: var(--ink);
-  --color-fd-ring: var(--brand);
+  --color-fd-ring: var(--accent-ink);
 }
 
 @layer base {
   html {
-    color-scheme: dark;
-    scroll-padding-top: 4rem;
+    scroll-padding-top: 5rem;
   }
 
   body {
@@ -56,12 +104,6 @@
     color: var(--ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
-  }
-
-  h1,
-  h2,
-  h3 {
-    word-spacing: 0.06em;
   }
 
   code,
@@ -75,12 +117,13 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--brand);
+    outline: 2px solid var(--accent-ink);
     outline-offset: 2px;
   }
 
   ::selection {
-    background: color-mix(in oklab, var(--site-accent) 35%, transparent);
+    background: var(--site-accent);
+    color: var(--on-accent);
   }
 }
 
@@ -92,62 +135,51 @@
     padding-inline: 1.25rem;
   }
 
+  .display,
+  .title {
+    font-weight: 600;
+    text-wrap: balance;
+  }
+
+  .display {
+    font-size: clamp(2.5rem, 5.2vw, 4.25rem);
+    line-height: 1.02;
+    letter-spacing: -0.04em;
+  }
+
+  .title {
+    font-size: clamp(2.125rem, 4.1vw, 3.5rem);
+    line-height: 1.02;
+    letter-spacing: -0.042em;
+  }
+
   .text-link {
     color: var(--ink);
     text-decoration: underline;
-    text-decoration-color: color-mix(in oklab, var(--ink) 30%, transparent);
+    text-decoration-color: var(--soft);
     text-underline-offset: 0.25em;
   }
 
   .text-link:hover {
+    color: var(--accent-ink);
     text-decoration-color: currentColor;
   }
 
   .terminal {
-    --term-dim: #8d939b;
-    background: #17191c;
-    color: #e6e8ea;
-  }
-
-  .terminal :focus-visible {
-    outline-color: var(--site-accent);
-  }
-
-  .terminal pre {
     font-family: var(--font-mono);
     font-size: 0.8125rem;
     line-height: 1.65;
   }
 
-  @media (min-width: 64rem) {
-    .terminal-large pre {
-      font-size: 0.875rem;
-    }
-  }
-
-  .term-dim {
-    color: var(--term-dim);
-  }
-
-  .term-key {
-    color: var(--site-accent);
-  }
-
-  .term-stop {
-    color: #ff9d8a;
-  }
-
-
-  .legal-body {
-    display: grid;
-    gap: 1rem;
-    line-height: 1.7;
-    color: var(--soft);
-  }
-
+  .legal-body,
   .legal-body section {
     display: grid;
     gap: 1rem;
+  }
+
+  .legal-body {
+    line-height: 1.7;
+    color: var(--soft);
   }
 
   .legal-body h2 {
@@ -158,8 +190,7 @@
     color: var(--ink);
   }
 
-  .legal-body ul,
-  .legal-body ol {
+  .legal-body :is(ul, ol) {
     display: grid;
     gap: 0.625rem;
     padding-left: 1.25rem;
@@ -209,106 +240,243 @@
   }
 }
 
-/* Docs: leave room so the copy button never covers the first line of code. */
+/* Docs: code sits on a raised surface, with room so the copy button never covers it. */
+figure.shiki {
+  background: var(--lift);
+}
+
 figure.shiki > div:first-child:has(button) + div {
   margin-right: 2.5rem;
 }
 
-/* Docs without lines: shades tell panels apart. */
-#nd-page figure.shiki {
-  background: var(--raised);
+/* GitHub's comment grey is too faint on a dark surface. */
+.dark .shiki [style*='--shiki-dark:#6A737D'] {
+  color: var(--soft) !important;
 }
 
+/* Text never scrolls under a see-through bar. */
+#nd-subnav,
+[data-toc-popover-trigger],
+[data-toc-popover-content] {
+  background: var(--page);
+}
+
+/* Solid fills in the docs menu: the sidebar, and the drawer that replaces it on phones. */
 #nd-sidebar button[data-search-full] {
-  background: var(--lifted);
+  background: var(--lift);
 }
 
-#nd-page table {
-  border-collapse: separate;
-  border-spacing: 0;
-  overflow: hidden;
-  border-radius: 0.75rem;
-  background: var(--raised);
+:is(#nd-sidebar, aside[data-state]) a[data-active='true'] {
+  background: var(--tint);
 }
 
-#nd-page th {
-  background: var(--lifted);
+#nd-subnav button {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
 }
 
-#nd-page tbody tr:nth-child(even) td {
-  background: color-mix(in oklab, var(--lifted) 40%, transparent);
+#nd-page h1 {
+  font-size: clamp(2rem, 3vw, 2.5rem);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
 }
 
-/* The first screen: a slow glow in the tool's own colour, up under the header. */
+/* Touch-size controls on phones. */
+@media (max-width: 48rem) {
+  .page-actions button {
+    min-height: 2.75rem;
+  }
+
+  figure.shiki button {
+    display: grid;
+    place-items: center;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  /* A one-line block is barely taller than the button, so the button starts near its top. */
+  figure.shiki > div:first-child:has(button) {
+    top: 0.125rem;
+  }
+
+  #nd-subnav > a,
+  aside[data-state] :is(a, button):not([aria-label]) {
+    min-height: 2.75rem;
+  }
+
+  [data-toc-popover-content] a {
+    min-height: 2.75rem;
+    padding-block: 0.75rem;
+  }
+
+  /* The icon stays small. Only the area that takes the tap grows. */
+  .group\/heading > button,
+  aside[data-state] :is(button, a)[aria-label] {
+    position: relative;
+  }
+
+  .group\/heading > button::after,
+  aside[data-state] :is(button, a)[aria-label]::after {
+    content: '';
+    position: absolute;
+    inset: calc(50% - 1.375rem);
+  }
+
+  #nd-docs-layout:has([data-toc-popover-trigger]) {
+    --fd-toc-popover-height: 2.75rem;
+  }
+
+  [data-toc-popover-trigger] {
+    height: 2.75rem;
+  }
+}
+
+/* The hero. Anything in it wears the field's colours. */
+.on-field {
+  --page: var(--field);
+  --raised: var(--field-hover);
+  --ink: var(--field-ink);
+  --soft: var(--field-ink);
+  --accent-ink: var(--field-ink);
+}
+
+.site-header {
+  transition: background-color 200ms;
+}
+
 .hero {
-  position: relative;
-  isolation: isolate;
-  overflow: clip;
-  margin-top: -4rem;
-  padding-top: 4rem;
+  background: linear-gradient(var(--field), var(--field)) top / 100% 12rem no-repeat var(--page);
+  color: var(--field-ink);
 }
 
-.hero::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: -10% -10% 0;
-  background:
-    radial-gradient(40% 46% at 22% 34%, oklch(0.62 0.19 152 / 0.75), transparent),
-    radial-gradient(46% 40% at 80% 20%, oklch(0.58 0.12 200 / 0.65), transparent),
-    radial-gradient(60% 40% at 55% 66%, oklch(0.55 0.16 155 / 0.6), transparent);
-  mask-image: linear-gradient(#000 55%, transparent 96%);
-  opacity: 0.8;
-  animation: glow 24s ease-in-out infinite alternate;
+.hero > .wrap {
+  background: var(--field);
+  max-width: none;
 }
 
-@keyframes glow {
-  from {
-    transform: translateX(-4%) scale(1.02);
-  }
-  to {
-    transform: translateX(4%) scale(1.14);
+.hero h1 {
+  max-width: 13ch;
+  font-size: clamp(2.875rem, 14.4vw, 4.75rem);
+  font-weight: 650;
+  line-height: 0.94;
+  letter-spacing: -0.05em;
+}
+
+@media (min-width: 40rem) {
+  .hero h1 {
+    max-width: 17ch;
+    font-size: clamp(4.75rem, 7.6vw, 8rem);
   }
 }
 
-/* Cards spread over the bottom of the hero. They pass behind the words. */
-.hero-copy {
+.hero ::selection {
+  background: var(--field-ink);
+  color: var(--field);
+}
+
+/* One dot is --gap wide. The grid fills any width and the drawing always fits. */
+.dots {
+  --gap: min(100vw / var(--across), max(7.5px, 100vw / 138), 13px);
   position: relative;
-  z-index: 1;
-  pointer-events: none;
+  height: calc(var(--gap) * var(--rows));
+  overflow: hidden;
 }
 
-.hero-copy :is(a, button) {
-  pointer-events: auto;
-}
-
-.fan {
-  --card: clamp(11rem, 21.5vw, 21rem);
-  --ratio: 1.36;
-  container-type: inline-size;
-  position: relative;
-  height: calc(var(--card) * var(--ratio) * 1.02);
-}
-
-.fan-card {
-  container-type: inline-size;
+.dots svg {
   position: absolute;
   top: 0;
   left: 50%;
+  width: auto;
+  max-width: none;
+  height: 100%;
+  translate: -50%;
+}
+
+.dots canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  visibility: hidden;
+}
+
+.dots[data-live] canvas {
+  visibility: visible;
+}
+
+.dots[data-live] svg {
+  visibility: hidden;
+}
+
+.dots span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+}
+
+.fill-field {
+  fill: var(--field);
+}
+
+[data-layer='cover'] {
+  stroke: var(--field);
+}
+
+[data-layer='field'] {
+  stroke: var(--field-dot);
+}
+
+[data-layer='paper'] {
+  stroke: #ffffff;
+}
+
+[data-layer='ink'] {
+  stroke: #14171c;
+}
+
+[data-layer='pop'] {
+  stroke: var(--site-highlight);
+}
+
+/* The cards: a fan when there is room, a pile when there is not. */
+.fan {
+  --card: min(82vw, 21rem);
+  --high: calc(var(--card) * 1.07 + 4rem);
+  position: relative;
+  height: calc(var(--high) + 3.5rem);
+  margin-top: 1.5rem;
+}
+
+.fan > li {
+  position: absolute;
+  top: 50%;
+  left: 50%;
   width: var(--card);
-  height: calc(var(--card) * var(--ratio));
+  height: var(--high);
+  margin: calc(var(--high) / -2) 0 0 calc(var(--card) / -2);
+  rotate: var(--pile-turn);
+}
+
+.fan-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  border-radius: 1.25rem;
   overflow: hidden;
-  border-radius: 1rem;
-  cursor: grab;
+  text-align: left;
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
-  box-shadow: 0 1.5rem 3.5rem -0.75rem rgb(0 0 0 / 0.6);
-  transform: translate(calc(-50% + var(--x) * 100cqw), calc(var(--y) * var(--card) * var(--ratio)))
-    rotate(var(--turn));
 }
 
-.fan-card:active {
+.fan .fan-card {
+  cursor: grab;
+}
+
+.fan .fan-card:active {
   cursor: grabbing;
 }
 
@@ -316,241 +484,87 @@ figure.shiki > div:first-child:has(button) + div {
   pointer-events: none;
 }
 
-@media (max-width: 639px) {
-  .fan {
-    --card: 43vw;
-    height: calc(var(--card) * var(--ratio) * 1.72);
-  }
-
-  .fan-card {
-    border-radius: 0.75rem;
-    transform: translate(
-        calc(-50% + var(--tall-x) * 100cqw),
-        calc(var(--tall-y) * var(--card) * var(--ratio))
-      )
-      rotate(var(--tall-turn));
-  }
-}
-
-/* What is printed on a card. One em is a twentieth of its width. */
-.slip {
+.fan-command {
   display: flex;
-  flex-direction: column;
-  height: 100%;
-  padding: 1.5em;
-  font-size: 5cqw;
-  line-height: 1.35;
-  color: #14161a;
-}
-
-.slip-title {
-  font-size: 2.1em;
-  line-height: 1;
-  font-weight: 600;
-  letter-spacing: -0.045em;
-}
-
-.slip-mono {
+  flex: 1;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0 8% 0.75rem;
   font-family: var(--font-mono);
-  font-size: 0.78em;
-  line-height: 1.5;
+  font-size: 0.75rem;
+  line-height: 1.4;
 }
 
-/* Each word of the headline rises into place. */
-.rise {
-  display: inline-block;
-  overflow: clip;
-  overflow-clip-margin: 0.12em;
-  padding-bottom: 0.12em;
-  margin-bottom: -0.12em;
+.fan-command code {
+  flex: 1;
+  overflow-wrap: anywhere;
 }
 
-.rise > span {
-  display: inline-block;
-  animation: rise 800ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
+.fan-command svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
 }
 
-.stage {
-  --page: #191b1d;
-  --raised: #282b2f;
-  --good: #46c98b;
-  --bad: #ff7a62;
-  box-shadow: 0 24px 60px -30px rgb(0 0 0 / 0.45);
-  animation: stage-in 900ms 120ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
+@media (max-width: 71.99rem) {
+  .fan-under {
+    pointer-events: none;
+  }
 }
 
-.stage-bar {
-  position: absolute;
-  inset: auto 0 -1px;
-  height: 3px;
-  background: var(--brand);
-  transform: scaleX(0);
-  transform-origin: left;
+@media (min-width: 72rem) {
+  .fan {
+    --card: min(18.4vw, 21.5rem);
+    max-width: 118rem;
+    height: calc(var(--high) * 1.34);
+    margin: 0 auto;
+    container-type: inline-size;
+  }
+
+  .fan > li {
+    translate: calc(var(--x) * 100cqw) calc(var(--y) * var(--high) * 1.34);
+    rotate: var(--turn);
+  }
 }
 
-.stage-bar-on {
-  animation: stage-bar linear both;
-}
-
-.stage .terminal {
-  background: #131517;
-}
-
-.await {
-  opacity: 0;
-}
-
-.reveal {
-  transition: opacity 260ms ease-out;
-}
-
-.reveal.await {
-  transition: none;
-}
-
-.caret {
-  display: inline-block;
-  width: 0.55em;
-  height: 1.15em;
-  margin-right: -0.55em;
-  vertical-align: text-bottom;
-  background: var(--site-accent);
-}
-
-/* Scenes: SVG drawings that move between states. */
-.scene {
-  max-width: 36rem;
-  overflow: visible;
-  font-family: var(--font-sans);
-}
-
-.scene-view {
-  transition: opacity 260ms ease-out;
-}
-
-.scene-move {
+/* Links to the sister tools, each in its own colour under the pointer. */
+.sister {
+  background: var(--raised);
   transition:
-    transform 760ms cubic-bezier(0.2, 0.9, 0.25, 1),
-    opacity 320ms ease-out;
+    background-color 160ms,
+    color 160ms;
 }
 
-.scene-fill {
-  transition:
-    fill 320ms,
-    stroke 320ms,
-    opacity 320ms;
+.sister-about {
+  color: var(--soft);
+  transition: color 160ms;
 }
 
-.scene-lift {
-  filter: drop-shadow(0 8px 12px rgb(0 0 0 / 0.22));
+.sister:is(:hover, :focus-visible) {
+  background: var(--sister);
+  color: var(--on-accent);
 }
 
-.scene-draw {
-  stroke-dasharray: 1;
-  transition-property: stroke-dashoffset, opacity;
-  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+.sister:is(:hover, :focus-visible) .sister-about {
+  color: var(--on-accent);
 }
 
-.scene-grow {
-  transform-box: fill-box;
-  transition: transform 800ms cubic-bezier(0.2, 0.9, 0.25, 1);
-}
-
-.scene-ring {
-  transition:
-    stroke-dasharray 1100ms cubic-bezier(0.3, 0.8, 0.2, 1),
-    stroke 400ms,
-    opacity 200ms;
-}
-
-.scene-travel {
-  offset-rotate: 0deg;
-  opacity: 0;
-  animation: scene-travel cubic-bezier(0.5, 0, 0.4, 1) infinite;
-}
-
-.scene-pulse {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: scene-pulse 1.6s ease-in-out infinite;
-}
-
-.is-still :is(.scene-travel, .scene-pulse, .stage-bar, .gate-command) {
-  animation-play-state: paused;
-}
-
-/* The read-only switch and the commands it lets through. */
-.gate-field {
-  position: relative;
-  --post: 3.75rem;
-  --stop: #ff8a73;
-  container-type: inline-size;
-  padding-top: 2.25rem;
+/* The read-only switch, and the commands it lets through. */
+.gate {
+  --post: 3rem;
 }
 
 @media (min-width: 40rem) {
-  .gate-field {
-    --post: 6.5rem;
+  .gate {
+    --post: 7rem;
   }
-}
-
-.gate-end {
-  position: absolute;
-  top: 0;
-  font-weight: 600;
-  color: #ffffff;
-}
-
-.gate-lanes {
-  display: grid;
-  gap: 0.75rem;
-}
-
-.gate-lane {
-  display: flex;
-  align-items: center;
-  height: 3rem;
-  background: linear-gradient(#33373d, #33373d) center / 100% 2px no-repeat;
-}
-
-.gate-command {
-  width: max-content;
-  padding: 0.5rem 0.875rem;
-  border-radius: 99rem;
-  font-family: var(--font-mono);
-  font-size: clamp(0.6875rem, 2.4cqw, 0.9375rem);
-  white-space: nowrap;
-  background: var(--site-accent);
-  color: #14161a;
-  animation: gate-pass 5.8s linear infinite;
-}
-
-.gate-change {
-  background: #ffffff;
-}
-
-.gate-locked .gate-change {
-  animation-name: gate-stop;
-}
-
-.gate-post {
-  position: absolute;
-  inset: 2.25rem auto 0 50%;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 0.5rem;
-  width: var(--post);
-  translate: -50%;
-  border-radius: 1rem;
-  background: #26292e;
 }
 
 .gate-switch {
   width: 2.75rem;
   height: 1.625rem;
   border-radius: 99rem;
-  background: #565c64;
+  background: var(--soft);
   transition: background 200ms;
 }
 
@@ -561,69 +575,65 @@ figure.shiki > div:first-child:has(button) + div {
   height: 1.25rem;
   margin: 0.1875rem;
   border-radius: 50%;
-  background: #ffffff;
+  background: var(--lift);
   transition: transform 260ms cubic-bezier(0.2, 0.9, 0.25, 1);
 }
 
-.gate-locked .gate-switch {
-  background: var(--site-accent);
+[aria-checked='true'] > .gate-switch {
+  background: var(--accent-ink);
 }
 
-.gate-locked .gate-switch::after {
+[aria-checked='true'] > .gate-switch::after {
   transform: translateX(1.125rem);
 }
 
-/* Links to the sister tools, each in its own colour. */
-.sister {
-  background: color-mix(in oklab, var(--sister) 34%, #111213);
-  color: #ffffff;
+.gate-field {
+  position: relative;
+  container-type: inline-size;
 }
 
-.sister svg {
-  transition: transform 420ms cubic-bezier(0.2, 0.9, 0.25, 1);
+.gate-lane {
+  display: flex;
+  align-items: center;
+  height: 3.75rem;
+  background: linear-gradient(var(--line), var(--line)) center / 100% 2px no-repeat;
 }
 
-.sister:hover svg {
-  transform: translateX(0.375rem);
+.gate-command {
+  /* Half a lane at most, so long commands wrap instead of reaching the post. */
+  width: max-content;
+  max-width: calc(50cqw - var(--post) / 2 - 0.5rem);
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.875rem;
+  font-family: var(--font-mono);
+  font-size: clamp(0.6875rem, 2.4cqw, 1rem);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  background: var(--site-accent);
+  color: var(--on-accent);
+  animation: gate-pass 5.8s linear infinite;
 }
 
-@keyframes rise {
-  from {
-    transform: translateY(110%);
-  }
+.gate-locked .gate-change {
+  animation-name: gate-stop;
 }
 
-@keyframes stage-in {
-  from {
-    transform: translateY(3rem);
-  }
+.gate-post {
+  position: absolute;
+  inset: 0 auto 0 50%;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.5rem;
+  width: var(--post);
+  translate: -50%;
+  border-radius: 1rem;
+  background: var(--field);
+  color: var(--field-ink);
 }
 
-@keyframes stage-bar {
-  to {
-    transform: none;
-  }
-}
-
-@keyframes scene-travel {
-  0% {
-    offset-distance: 0%;
-    opacity: 0;
-  }
-  12%,
-  88% {
-    opacity: 1;
-  }
-  100% {
-    offset-distance: 100%;
-    opacity: 0;
-  }
-}
-
-@keyframes scene-pulse {
-  50% {
-    transform: scale(1.04);
-  }
+.gate-still .gate-command {
+  animation-play-state: paused;
 }
 
 @keyframes gate-pass {
@@ -650,43 +660,126 @@ figure.shiki > div:first-child:has(button) + div {
     opacity: 1;
   }
   30% {
-    background: #ffffff;
+    background: var(--site-accent);
     transform: translateX(max(0px, calc(50cqw - var(--post) / 2 - 100%)));
     animation-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1);
   }
   34% {
-    background: var(--stop);
+    background: var(--stop-fill);
   }
   42%,
   62% {
     opacity: 1;
-    background: var(--stop);
-    transform: translateX(max(0px, calc(50cqw - var(--post) / 2 - 2.75rem - 100%)));
+    background: var(--stop-fill);
+    transform: translateX(max(0px, calc(50cqw - var(--post) / 2 - 2rem - 100%)));
   }
   74%,
   100% {
     opacity: 0;
-    background: var(--stop);
-    transform: translateX(max(0px, calc(50cqw - var(--post) / 2 - 2.75rem - 100%))) translateY(1.5rem);
+    background: var(--stop-fill);
+    transform: translateX(max(0px, calc(50cqw - var(--post) / 2 - 2rem - 100%)));
+  }
+}
+
+/* Here a stopped change waits for an answer: it is not refused. */
+.gate-ask {
+  --stop-fill: var(--site-highlight);
+}
+
+/* Folded on phones, open on wide screens. A browser that cannot do that keeps the control. */
+.fold > summary {
+  list-style: none;
+}
+
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold[open] > summary {
+  margin-bottom: 0.75rem;
+}
+
+.fold[open] > summary svg {
+  rotate: 180deg;
+}
+
+@media (max-width: 39.99rem) {
+  .gate-ask .gate-lane {
+    height: 3rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  @supports selector(::details-content) {
+    .fold,
+    .fold::details-content {
+      display: contents;
+      content-visibility: visible;
+    }
+
+    .fold > summary {
+      display: none;
+    }
+  }
+}
+
+/* The short form steps aside once the full one is open. */
+.fold-short:has(+ .fold[open]) {
+  display: none;
+}
+
+/* A connection lights up when the agent's place can use it. */
+.place {
+  transition:
+    background-color 320ms,
+    color 320ms;
+}
+
+.place > span:first-child {
+  transition: opacity 320ms;
+}
+
+.place:not(.place-open) > span:first-child {
+  opacity: 0.35;
+}
+
+.appear {
+  animation: appear 320ms ease-out;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* Until the canvas takes over, the drawing waits. If it never does, the picture fades in. */
+@media (prefers-reduced-motion: no-preference) {
+  .dots [data-layer]:not([data-layer='cover']) {
+    animation: dots-in 400ms 1500ms backwards;
+  }
+}
+
+@keyframes dots-in {
+  from {
+    opacity: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero::before,
-  .rise > span,
-  .stage,
-  .stage-bar-on,
-  .scene-travel,
-  .scene-pulse {
+  .appear {
     animation: none;
   }
 
-  .scene *,
-  .reveal,
-  .gate *,
-  .gate *::after,
-  .sister svg {
-    transition: none !important;
+  .site-header,
+  .place,
+  .place > span:first-child,
+  .sister,
+  .sister-about,
+  .gate-switch,
+  .gate-switch::after {
+    transition: none;
   }
 
   .gate-command {
@@ -696,28 +789,7 @@ figure.shiki > div:first-child:has(button) + div {
 
   .gate-locked .gate-change {
     animation: none;
-    background: var(--stop);
+    background: var(--stop-fill);
     transform: none;
   }
-}
-
-/* Reckon: changes wait at the gate, and the switch is the approval. */
-.gate-ask .gate-field {
-  --stop: #ffd166;
-}
-
-.gate-ask .gate-switch {
-  background: var(--site-accent);
-}
-
-.gate-ask .gate-switch::after {
-  transform: translateX(1.125rem);
-}
-
-.gate-ask.gate-locked .gate-switch {
-  background: #565c64;
-}
-
-.gate-ask.gate-locked .gate-switch::after {
-  transform: none;
 }
