@@ -19,7 +19,7 @@
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@fontsource/instrument-sans": "5.3.1",
     "@fontsource/jetbrains-mono": "5.3.1",
-    "@fumadocs/base-ui": "16.19.7",
+    "@fumadocs/base-ui": "17.0.6",
     "clsx": "^2.1.1",
     "fumadocs-core": "16.19.7",
     "fumadocs-mdx": "15.6.4",
