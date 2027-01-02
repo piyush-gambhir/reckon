@@ -8,24 +8,21 @@ import {
   SearchDialogInput,
   SearchDialogList,
   SearchDialogOverlay,
-  type SharedProps,
 } from '@fumadocs/base-ui/components/dialog/search';
-import { useDocsSearch } from 'fumadocs-core/search/client';
-import { staticClient } from 'fumadocs-core/search/client/orama-static';
+import type { SharedProps } from '@fumadocs/base-ui/contexts/search';
+import { useStaticSearch } from 'fumadocs-core/search/client';
 import { useI18n } from '@fumadocs/base-ui/contexts/i18n';
 
 export default function DefaultSearchDialog(props: SharedProps) {
   const { locale } = useI18n(); // (optional) for i18n
-  const { search, setSearch, query } = useDocsSearch({
+  const search = useStaticSearch({
     // Fumadocs defaults to /api/search, which misses Next's basePath.
-    client: staticClient({
-      from: `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/api/search`,
-      locale,
-    }),
+    from: `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/api/search`,
+    locale,
   });
 
   return (
-    <SearchDialog search={search} onSearchChange={setSearch} isLoading={query.isLoading} {...props}>
+    <SearchDialog {...search} {...props}>
       <SearchDialogOverlay />
       <SearchDialogContent data-lenis-prevent="">
         <SearchDialogHeader>
@@ -33,9 +30,7 @@ export default function DefaultSearchDialog(props: SharedProps) {
           <SearchDialogInput />
           <SearchDialogClose />
         </SearchDialogHeader>
-        <SearchDialogList
-          items={query.data !== 'empty' ? query.data : null}
-        />
+        <SearchDialogList />
       </SearchDialogContent>
     </SearchDialog>
   );
